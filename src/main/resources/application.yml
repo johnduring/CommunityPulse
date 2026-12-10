@@ -4,6 +4,25 @@ spring:
   mvc:
     problemdetails:
       enabled: true   # RFC 7807 bodies for ErrorResponse exceptions
+  ai:
+    openai:
+      # Spring AI fails fast on a blank key, so a placeholder keeps the app bootable in demo mode.
+      # AiAvailability checks the real OPENAI_API_KEY before any live call.
+      api-key: ${OPENAI_API_KEY:not-configured}
+      chat:
+        options:
+          model: gpt-4o-mini
+          temperature: 0.2
+      embedding:
+        options:
+          model: text-embedding-3-small
+    vectorstore:
+      pgvector:
+        initialize-schema: false   # Liquibase owns the schema (see 002-vector-store.sql)
+        table-name: vector_store
+        dimensions: 1536
+        distance-type: COSINE_DISTANCE
+        index-type: HNSW
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/communitypulse}
     username: ${DB_USERNAME:communitypulse}
@@ -30,3 +49,20 @@ communitypulse:
     max-comments-per-story: 10
     min-comment-length: 40
     max-text-length: 2000
+  indexing:
+    batch-size: 50
+    max-attempts: 5              # FAILED documents are retried until this many failures
+    max-per-run: 1000
+  retrieval:
+    top-k-per-query: 8
+    max-documents: 40
+    similarity-threshold: 0.0
+    queries:                     # varied topics so the weekly report is not dominated by one theme
+      - artificial intelligence, machine learning and large language models
+      - programming languages, developer tools and software engineering practice
+      - cybersecurity, privacy, vulnerabilities and data breaches
+      - startups, business, funding and the tech industry
+      - open source projects, licensing and community governance
+      - cloud infrastructure, databases, networking and operations
+      - science, hardware, space and research
+      - law, regulation, policy and society

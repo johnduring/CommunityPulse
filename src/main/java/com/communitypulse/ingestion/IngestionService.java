@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -41,10 +42,12 @@ public class IngestionService {
     private final IngestionProperties properties;
     private final Executor executor;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public IngestionService(HackerNewsClient client, DocumentMapper mapper, DocumentRepository documents,
                             IngestionRunRepository runs, IngestionProperties properties,
-                            @Qualifier("ingestionExecutor") Executor executor, Clock clock) {
+                            @Qualifier("ingestionExecutor") Executor executor, Clock clock,
+                            ApplicationEventPublisher events) {
         this.client = client;
         this.mapper = mapper;
         this.documents = documents;
@@ -52,6 +55,7 @@ public class IngestionService {
         this.properties = properties;
         this.executor = executor;
         this.clock = clock;
+        this.events = events;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -104,6 +108,7 @@ public class IngestionService {
             running.set(false);
         }
         log.info("Ingestion run {} finished: {}", finished.id(), finished);
+        events.publishEvent(new IngestionFinishedEvent(finished));
         return finished;
     }
 

@@ -5,6 +5,8 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,6 +24,8 @@ public class DocumentRepository {
                  :points, :createdAt, :ingestedAt, :contentHash)
             ON CONFLICT DO NOTHING
             """;
+
+    private static final int MAX_ERROR_LENGTH = 500;
 
     private final JdbcClient jdbc;
 
@@ -60,6 +64,81 @@ public class DocumentRepository {
                 .param("status", status.name())
                 .query(Long.class)
                 .single();
+    }
+
+    /** PENDING documents, plus FAILED ones that still have retry attempts left. Newest first. */
+    public List<CommunityDocument> findIndexable(int maxAttempts, int limit) {
+        return jdbc.sql("""
+                        SELECT * FROM community_document
+                         WHERE index_status = 'PENDING' OR (index_status = 'FAILED' AND index_attempts < :maxAttempts)
+                         ORDER BY created_at DESC
+                         LIMIT :limit
+                        """)
+                .param("maxAttempts", maxAttempts)
+                .param("limit", limit)
+                .query(DocumentRepository::mapRow)
+                .list();
+    }
+
+    public void markIndexed(Collection<UUID> ids, Instant indexedAt) {
+        jdbc.sql("""
+                        UPDATE community_document
+                           SET index_status = 'INDEXED', indexed_at = :indexedAt, index_error = NULL
+                         WHERE id IN (:ids)
+                        """)
+                .param("indexedAt", toOffset(indexedAt))
+                .param("ids", ids)
+                .update();
+    }
+
+    public void markFailed(UUID id, String error) {
+        jdbc.sql("""
+                        UPDATE community_document
+                           SET index_status = 'FAILED', index_attempts = index_attempts + 1, index_error = :error
+                         WHERE id = :id
+                        """)
+                .param("error", truncate(error))
+                .param("id", id)
+                .update();
+    }
+
+    public void incrementRetrievalCount(Collection<UUID> ids, Instant retrievedAt) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        jdbc.sql("""
+                        UPDATE community_document
+                           SET retrieval_count = retrieval_count + 1, last_retrieved_at = :retrievedAt
+                         WHERE id IN (:ids)
+                        """)
+                .param("retrievedAt", toOffset(retrievedAt))
+                .param("ids", ids)
+                .update();
+    }
+
+    public List<FrequentlyRetrieved> findMostRetrieved(int limit) {
+        return jdbc.sql("""
+                        SELECT hn_id, type, COALESCE(title, left(body, 120)) AS label, source_url,
+                               retrieval_count, last_retrieved_at
+                          FROM community_document
+                         WHERE retrieval_count > 0
+                         ORDER BY retrieval_count DESC, last_retrieved_at DESC
+                         LIMIT :limit
+                        """)
+                .param("limit", limit)
+                .query((rs, row) -> new FrequentlyRetrieved(
+                        rs.getLong("hn_id"),
+                        DocumentType.valueOf(rs.getString("type")),
+                        rs.getString("label"),
+                        rs.getString("source_url"),
+                        rs.getInt("retrieval_count"),
+                        rs.getObject("last_retrieved_at", OffsetDateTime.class).toInstant()))
+                .list();
+    }
+
+    private static String truncate(String text) {
+        String value = text == null ? "Unknown error" : text;
+        return value.substring(0, Math.min(value.length(), MAX_ERROR_LENGTH));
     }
 
     private static OffsetDateTime toOffset(Instant instant) {

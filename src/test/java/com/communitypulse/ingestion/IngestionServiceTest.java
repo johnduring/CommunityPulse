@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class IngestionServiceTest {
@@ -32,6 +33,7 @@ class IngestionServiceTest {
     @Mock HackerNewsClient client;
     @Mock DocumentRepository documents;
     @Mock IngestionRunRepository runs;
+    @Mock ApplicationEventPublisher events;
 
     private final IngestionProperties properties = new IngestionProperties(7, 20, 30, 10, 40, 2000);
     private final List<Runnable> queued = new ArrayList<>();
@@ -42,7 +44,7 @@ class IngestionServiceTest {
         Executor deferred = queued::add;
         var mapper = new DocumentMapper(new TextCleaner(properties), properties);
         service = new IngestionService(client, mapper, documents, runs, properties, deferred,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), events);
         when(runs.create(NOW)).thenReturn(IngestionRun.started(1L, NOW));
     }
 
@@ -58,6 +60,7 @@ class IngestionServiceTest {
         assertThat(run).extracting(IngestionRun::fetched, IngestionRun::stored, IngestionRun::duplicates, IngestionRun::skipped)
                 .containsExactly(4, 2, 1, 1);
         Mockito.verify(runs).update(run);
+        Mockito.verify(events).publishEvent(new IngestionFinishedEvent(run));
     }
 
     @Test
