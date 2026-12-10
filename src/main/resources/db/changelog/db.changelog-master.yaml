@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/001-ingestion-schema.sql
   - include:
       file: db/changelog/002-vector-store.sql
+  - include:
+      file: db/changelog/003-report-comparison.sql

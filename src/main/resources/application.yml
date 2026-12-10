@@ -13,6 +13,8 @@ spring:
         options:
           model: gpt-4o-mini
           temperature: 0.2
+          response-format:
+            type: JSON_OBJECT
       embedding:
         options:
           model: text-embedding-3-small
@@ -66,3 +68,9 @@ communitypulse:
       - cloud infrastructure, databases, networking and operations
       - science, hardware, space and research
       - law, regulation, policy and society
+  report:
+    community-name: Hacker News
+    window-days: 7
+    context-token-budget: 6000   # conservative ~4 chars/token budget for retrieved context
+    max-source-text-length: 800
+
