@@ -1,0 +1,7 @@
+target/
+.tools/
+.env
+.idea/
+.vscode/
+*.iml
+*.log

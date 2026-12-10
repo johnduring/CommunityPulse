@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: communitypulse
+  mvc:
+    problemdetails:
+      enabled: true   # RFC 7807 bodies for ErrorResponse exceptions
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/communitypulse}
+    username: ${DB_USERNAME:communitypulse}
+    password: ${DB_PASSWORD}   # required; no default on purpose (see .env.example)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+communitypulse:
+  hackernews:
+    base-url: https://hn.algolia.com/api/v1
+    timeout: 10s
+    max-attempts: 3
+    retry-backoff: 500ms
+  ingestion:
+    schedule-enabled: true
+    cron: "0 0 * * * *"          # hourly
+    window-days: 7
+    min-points: 20               # ignore low-signal stories
+    max-stories-per-day: 30      # top stories by points per day-slice
+    max-comments-per-story: 10
+    min-comment-length: 40
+    max-text-length: 2000
