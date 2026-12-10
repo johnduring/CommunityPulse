@@ -21,9 +21,16 @@ class IngestionConfig {
     }
 
     /** Single thread: ingestion runs are serialized by design. */
-    @Bean
+    @Bean(destroyMethod = "shutdown")
     @Qualifier("ingestionExecutor")
     ExecutorService ingestionExecutor() {
         return Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "ingestion"));
+    }
+
+    /** Decouples post-ingestion vector indexing from the ingestion and scheduler threads. */
+    @Bean(destroyMethod = "shutdown")
+    @Qualifier("indexingExecutor")
+    ExecutorService indexingExecutor() {
+        return Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "indexing"));
     }
 }

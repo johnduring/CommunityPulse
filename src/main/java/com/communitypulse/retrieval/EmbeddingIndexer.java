@@ -10,14 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Embeds PENDING (and retriable FAILED) documents into the vector store.
@@ -35,24 +40,28 @@ public class EmbeddingIndexer {
     private final DocumentRepository documents;
     private final IndexingProperties properties;
     private final AiAvailability ai;
+    private final Executor executor;
     private final Clock clock;
 
     public EmbeddingIndexer(VectorStore vectorStore, DocumentRepository documents, IndexingProperties properties,
-                            AiAvailability ai, Clock clock) {
+                            AiAvailability ai, @Qualifier("indexingExecutor") Executor executor, Clock clock) {
         this.vectorStore = vectorStore;
         this.documents = documents;
         this.properties = properties;
         this.ai = ai;
+        this.executor = executor;
         this.clock = clock;
     }
 
     @EventListener
     void onIngestionFinished(IngestionFinishedEvent event) {
-        try {
-            indexPending();
-        } catch (RuntimeException e) {
-            log.error("Indexing after ingestion failed", e);
-        }
+        executor.execute(() -> {
+            try {
+                indexPending();
+            } catch (RuntimeException e) {
+                log.error("Indexing after ingestion failed", e);
+            }
+        });
     }
 
     /** Indexes one bounded pass. Without an API key, or while another pass runs, nothing is attempted. */
@@ -98,12 +107,32 @@ public class EmbeddingIndexer {
             vectorStore.add(batch.stream()
                     .map(doc -> VectorDocuments.toVectorDocument(doc, parentTitle(doc, parentTitles)))
                     .toList());
-            documents.markIndexed(batch.stream().map(CommunityDocument::id).toList(), clock.instant());
-            return batch.size();
         } catch (RuntimeException e) {
+            if (isProviderWideError(e)) {
+                log.warn("Provider-wide embedding error; aborting batch without individual retries: {}", e.getMessage());
+                batch.forEach(doc -> documents.markFailed(doc.id(), "AI provider error"));
+                return 0;
+            }
             log.warn("Batch embedding failed, retrying documents individually: {}", e.getMessage());
             return (int) batch.stream().filter(doc -> indexOne(doc, parentTitle(doc, parentTitles))).count();
         }
+        // Kept outside the embedding catch block so a DB error never re-embeds the whole batch via OpenAI.
+        documents.markIndexed(batch.stream().map(CommunityDocument::id).toList(), clock.instant());
+        return batch.size();
+    }
+
+    private static boolean isProviderWideError(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof ResourceAccessException) {
+                return true;
+            }
+            if (t instanceof RestClientResponseException response) {
+                HttpStatusCode status = response.getStatusCode();
+                int code = status.value();
+                return code == 401 || code == 403 || code == 429 || status.is5xxServerError();
+            }
+        }
+        return false;
     }
 
     private static String parentTitle(CommunityDocument doc, Map<Long, String> parentTitles) {

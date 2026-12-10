@@ -91,7 +91,11 @@ public class HackerNewsClient {
         String uri = filters == null ? SEARCH_URI : SEARCH_URI + FILTER_PARAM;
         for (int attempt = 1; ; attempt++) {
             try {
-                return restClient.get().uri(uri, vars).retrieve().body(AlgoliaSearchResponse.class);
+                AlgoliaSearchResponse body = restClient.get().uri(uri, vars).retrieve().body(AlgoliaSearchResponse.class);
+                if (body == null) {
+                    throw new HackerNewsException("Empty response body from Hacker News for tags=" + tags, null);
+                }
+                return body;
             } catch (RestClientException e) {
                 if (attempt >= hn.maxAttempts() || !isTransient(e)) {
                     throw new HackerNewsException("Hacker News search failed for tags=" + tags, e);

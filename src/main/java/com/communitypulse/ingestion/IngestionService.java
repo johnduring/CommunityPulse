@@ -13,14 +13,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /**
@@ -28,7 +26,7 @@ import org.springframework.stereotype.Service;
  * (to be embedded later). Only one run may be active at a time; scheduled and manual runs share this guard.
  */
 @Service
-public class IngestionService {
+public class IngestionService implements SmartInitializingSingleton {
 
     private enum Outcome { STORED, DUPLICATE, SKIPPED }
 
@@ -58,7 +56,11 @@ public class IngestionService {
         this.events = events;
     }
 
-    @EventListener(ApplicationReadyEvent.class)
+    @Override
+    public void afterSingletonsInstantiated() {
+        failInterruptedRuns();
+    }
+
     void failInterruptedRuns() {
         int count = runs.failInterruptedRuns(clock.instant());
         if (count > 0) {
@@ -69,8 +71,18 @@ public class IngestionService {
     /** Manual trigger: returns immediately with the RUNNING record. */
     public IngestionRun startAsync() {
         IngestionRun run = claim();
-        executor.execute(() -> execute(run));
-        return run;
+        try {
+            executor.execute(() -> execute(run));
+            return run;
+        } catch (RuntimeException e) {
+            running.set(false);
+            try {
+                runs.update(run.failed(clock.instant(), "Unable to schedule ingestion task"));
+            } catch (RuntimeException updateError) {
+                log.warn("Failed to mark rejected ingestion run {} as FAILED", run.id(), updateError);
+            }
+            throw e;
+        }
     }
 
     /** Scheduled trigger: runs on the calling thread. */
@@ -97,12 +109,15 @@ public class IngestionService {
     private IngestionRun execute(IngestionRun run) {
         IngestionRun finished;
         try {
-            finished = run.succeeded(clock.instant(), ingest());
-        } catch (RuntimeException e) {
-            log.error("Ingestion run {} failed", run.id(), e);
-            finished = run.failed(clock.instant(), e.getMessage());
-        }
-        try {
+            try {
+                finished = run.succeeded(clock.instant(), ingest());
+            } catch (HackerNewsException e) {
+                log.error("Ingestion run {} failed due to Hacker News API error", run.id(), e);
+                finished = run.failed(clock.instant(), "Hacker News API request failed");
+            } catch (RuntimeException e) {
+                log.error("Ingestion run {} failed", run.id(), e);
+                finished = run.failed(clock.instant(), "Internal ingestion error");
+            }
             runs.update(finished);
         } finally {
             running.set(false);

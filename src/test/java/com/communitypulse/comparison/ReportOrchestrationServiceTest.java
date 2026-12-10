@@ -84,6 +84,39 @@ class ReportOrchestrationServiceTest {
     }
 
     @Test
+    void rejectsConcurrentLiveGenerationAndAllowsDemoMode() throws Exception {
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var baseline = stubReport(ReportMode.BASELINE);
+        var rag = stubReport(ReportMode.RAG);
+        when(baselineGenerator.generate(EXPECTED_RANGE, NOW)).thenAnswer(inv -> {
+            started.countDown();
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            return baseline;
+        });
+        when(ragGenerator.generate(EXPECTED_RANGE, NOW)).thenReturn(new RagGenerationResult(rag, List.of(), List.of()));
+
+        var svc = service("live-key");
+        var thread = new Thread(() -> svc.generate(7, false));
+        thread.start();
+        assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+        assertThatThrownBy(() -> svc.generate(7, false)).isInstanceOf(ReportInProgressException.class);
+        assertThat(svc.generate(7, true).demoMode()).isTrue();
+
+        release.countDown();
+        thread.join(5000);
+    }
+
+    @Test
+    void demoModeWorksEvenWhenLiveKeyIsConfigured() {
+        ReportComparison demo = service("live-key").generate(7, true);
+
+        assertThat(demo.demoMode()).isTrue();
+        verifyNoInteractions(baselineGenerator, ragGenerator, repository);
+    }
+
+    @Test
     void rejectsOutOfRangeWindowDays() {
         assertThatThrownBy(() -> service("key").generate(0, false)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service("key").generate(31, false)).isInstanceOf(IllegalArgumentException.class);

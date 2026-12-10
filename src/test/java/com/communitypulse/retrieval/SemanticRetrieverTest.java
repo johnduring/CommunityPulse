@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.communitypulse.config.AiAvailability;
 import com.communitypulse.config.AiNotConfiguredException;
+import com.communitypulse.config.AiProviderException;
 import com.communitypulse.document.DocumentRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -94,6 +95,31 @@ class SemanticRetrieverTest {
         retriever().search("q", RANGE, 5);
 
         verify(documents, never()).incrementRetrievalCount(any(), any());
+    }
+
+    @Test
+    void emptyDiverseRetrievalReturnsEmptyAndDoesNotFail() {
+        when(store.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
+
+        List<RetrievedDocument> result = retriever().retrieveDiverse(RANGE);
+
+        assertThat(result).isEmpty();
+        verify(documents).incrementRetrievalCount(List.of(), NOW);
+    }
+
+    @Test
+    void wrapsVectorStoreFailuresAsAiProviderException() {
+        when(store.similaritySearch(any(SearchRequest.class))).thenThrow(new RuntimeException("pgvector timeout"));
+
+        assertThatThrownBy(() -> retriever().search("rust", RANGE, 5))
+                .isInstanceOf(AiProviderException.class);
+    }
+
+    @Test
+    void dateRangeAcceptsEqualBoundsAndRejectsInvertedBounds() {
+        assertThat(new DateRange(NOW, NOW).from()).isEqualTo(NOW);
+        assertThatThrownBy(() -> new DateRange(NOW, NOW.minusSeconds(1)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

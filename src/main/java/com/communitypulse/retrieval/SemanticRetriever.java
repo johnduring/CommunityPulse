@@ -1,6 +1,7 @@
 package com.communitypulse.retrieval;
 
 import com.communitypulse.config.AiAvailability;
+import com.communitypulse.config.AiProviderException;
 import com.communitypulse.document.DocumentRepository;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -8,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.Filter;
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Service;
 /** Semantic search over indexed discussions. Every query is restricted to a {@link DateRange}. */
 @Service
 public class SemanticRetriever {
+
+    private static final Logger log = LoggerFactory.getLogger(SemanticRetriever.class);
 
     private final VectorStore vectorStore;
     private final DocumentRepository documents;
@@ -42,7 +47,12 @@ public class SemanticRetriever {
                 .similarityThreshold(properties.similarityThreshold())
                 .filterExpression(withinRange(range))
                 .build();
-        return vectorStore.similaritySearch(request).stream().map(VectorDocuments::toRetrieved).toList();
+        try {
+            return vectorStore.similaritySearch(request).stream().map(VectorDocuments::toRetrieved).toList();
+        } catch (RuntimeException e) {
+            log.error("Semantic search failed: {}", e.getMessage());
+            throw new AiProviderException("Semantic retrieval failed due to AI or vector store error", e);
+        }
     }
 
     /**

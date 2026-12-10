@@ -20,13 +20,14 @@ public class ReportPromptFactory {
     private static final int CHARS_PER_TOKEN_ESTIMATE = 4;
     /** 15% safety margin for tokenizer variance and XML wrapper overhead. */
     private static final double TOKEN_BUDGET_SAFETY_FACTOR = 0.85;
-    private static final Pattern CLOSING_DELIMITERS = Pattern.compile("(?i)</\\s*(source|community_sources)\\s*>");
+    private static final int MAX_TITLE_LENGTH = 300;
+    private static final Pattern SOURCE_DELIMITERS = Pattern.compile("(?i)</?\\s*(source|community_sources)\\b[^>]*>");
 
     private static final String SYSTEM_INSTRUCTIONS = """
             You are an analyst producing a structured Community Voices report in JSON.
             Follow these rules strictly:
             1. Clearly distinguish verified historical observations (what was discussed in the reporting period)
-               from forward-looking predictions for the upcoming seven days.
+               from forward-looking predictions for the upcoming prediction window.
             2. Never fabricate recent events, statistics, discussion threads, or source URLs.
                When recent activity cannot be verified from provided evidence, state that uncertainty explicitly.
             3. When community sources are provided, ground every historical topic and prediction rationale in them
@@ -130,20 +131,29 @@ public class ReportPromptFactory {
     }
 
     private String formatSource(int index, RetrievedDocument doc) {
-        String title = sanitize(doc.title() == null ? "(comment)" : doc.title());
+        String title = escapeAttribute(truncate(sanitize(doc.title() == null ? "(comment)" : doc.title()), MAX_TITLE_LENGTH));
+        String url = escapeAttribute(sanitize(doc.sourceUrl()));
         String text = truncate(sanitize(doc.text()), properties.maxSourceTextLength());
         return """
                 <source id="S%d" hn_id="%d" type="%s" url="%s" timestamp="%s" title="%s">
                 %s
                 </source>
-                """.formatted(index, doc.hnId(), doc.type(), sanitize(doc.sourceUrl()), doc.createdAt(), title, text);
+                """.formatted(index, doc.hnId(), doc.type(), url, doc.createdAt(), title, text);
     }
 
     private static String sanitize(String input) {
         if (input == null) {
             return "";
         }
-        return CLOSING_DELIMITERS.matcher(input).replaceAll("[redacted-tag]").replace("\r", "");
+        return SOURCE_DELIMITERS.matcher(input).replaceAll("[redacted-tag]").replace("\r", "");
+    }
+
+    private static String escapeAttribute(String input) {
+        return input.replace("&", "&amp;")
+                .replace("\"", "&quot;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\n", " ");
     }
 
     private static String truncate(String text, int maxChars) {

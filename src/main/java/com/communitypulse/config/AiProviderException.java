@@ -1,4 +1,4 @@
-package com.communitypulse.report;
+package com.communitypulse.config;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

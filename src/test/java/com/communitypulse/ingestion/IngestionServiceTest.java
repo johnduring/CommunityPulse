@@ -45,7 +45,7 @@ class IngestionServiceTest {
         var mapper = new DocumentMapper(new TextCleaner(properties), properties);
         service = new IngestionService(client, mapper, documents, runs, properties, deferred,
                 Clock.fixed(NOW, ZoneOffset.UTC), events);
-        when(runs.create(NOW)).thenReturn(IngestionRun.started(1L, NOW));
+        Mockito.lenient().when(runs.create(NOW)).thenReturn(IngestionRun.started(1L, NOW));
     }
 
     @Test
@@ -98,8 +98,32 @@ class IngestionServiceTest {
         IngestionRun retried = service.runNow();
 
         assertThat(failed.status()).isEqualTo(IngestionRun.Status.FAILED);
-        assertThat(failed.error()).isEqualTo("down");
+        assertThat(failed.error()).isEqualTo("Hacker News API request failed");
         assertThat(retried.status()).isEqualTo(IngestionRun.Status.SUCCEEDED);
+    }
+
+    @Test
+    void failInterruptedRunsDelegatesToRepository() {
+        when(runs.failInterruptedRuns(NOW)).thenReturn(2);
+
+        service.failInterruptedRuns();
+
+        Mockito.verify(runs).failInterruptedRuns(NOW);
+    }
+
+    @Test
+    void releasesGuardWhenExecutorRejectsTask() {
+        var mapper = new DocumentMapper(new TextCleaner(properties), properties);
+        Executor rejecting = r -> {
+            throw new java.util.concurrent.RejectedExecutionException("shutting down");
+        };
+        var svc = new IngestionService(client, mapper, documents, runs, properties, rejecting,
+                Clock.fixed(NOW, ZoneOffset.UTC), events);
+
+        assertThatThrownBy(svc::startAsync).isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
+        Mockito.verify(runs).update(any());
+        // Guard must be released so a subsequent call can still attempt to claim
+        assertThatThrownBy(svc::startAsync).isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
     }
 
     @Test

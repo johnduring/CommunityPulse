@@ -1,5 +1,6 @@
 package com.communitypulse.report;
 
+import com.communitypulse.config.AiProviderException;
 import com.communitypulse.report.ReportOutputParser.ParsedReport;
 import com.communitypulse.retrieval.DateRange;
 import java.time.Instant;

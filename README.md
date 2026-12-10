@@ -67,10 +67,31 @@ mvn spring-boot:run
 - **Untrusted content defenses:** HTML tags are stripped before entity decoding; closing XML delimiters in retrieved text are neutralized before prompt insertion; the frontend renders all external/model text via `textContent` (zero `innerHTML`) and validates external links to `http:` / `https:` only.
 - **Known limitations:** Single-instance in-process ingestion lock; Algolia index completeness and per-day caps; approximate ~4 chars/token budget heuristic; predictions are forward-looking LLM inferences, not statistical forecasts.
 
-## Running Tests
+## Running Tests & Coverage
 
 ```bash
 mvn test
 ```
 
+JaCoCo generates an HTML/CSV coverage report at `target/site/jacoco/` automatically during `mvn test`.
+
 Testcontainers integration tests (`DocumentRepositoryTest`, `VectorRetrievalIntegrationTest`, `ReportComparisonRepositoryTest`) run automatically when Docker is available and are skipped otherwise.
+
+## AI-Assisted Development Workflow
+
+CommunityPulse was built in seven structured phases with human approval checkpoints between phases:
+1. Architecture, assumptions, data model, and API contracts.
+2. Maven scaffolding, Liquibase schema, and Hacker News ingestion.
+3. Embeddings, pgvector indexing with `PENDING`/`INDEXED`/`FAILED` retries, and multi-query semantic retrieval.
+4. Shared-prompt RAG vs. Baseline report generation, deterministic A/B metrics, persistence, and Demo Mode.
+5. Static HTML/CSS/vanilla JS dashboard and prompt-supplied citation refinements.
+6. Independent subagent code reviews (Architecture/RAG, Security/Frontend, Test Coverage), JaCoCo coverage analysis, and defect resolution.
+7. Clean-checkout end-to-end validation.
+
+## Known Limitations & Validation Status
+
+- **Single-instance concurrency guards:** Ingestion, indexing, and live report generation use in-process guards (`AtomicBoolean` / `ReentrantLock`) suitable for a single-instance deployment.
+- **Approximate context token budget:** Uses a conservative ~4 chars/token heuristic with a 15% safety margin (`0.85`).
+- **Predictions vs. facts:** Predictions are forward-looking LLM inferences grounded in recent discussions, not statistical forecasts; valid cited URLs confirm presence in prompt-supplied context, not factual accuracy or claim entailment.
+- **Pending live validation:** Docker Compose, PostgreSQL 16 + `pgvector` Testcontainers tests, live Algolia/OpenAI API calls, and live browser verification require an environment with Docker and an OpenAI API key.
+

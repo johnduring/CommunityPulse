@@ -4,7 +4,8 @@
     const state = {
         aiConfigured: false,
         currentComparison: null,
-        pollTimer: null
+        pollTimer: null,
+        wasIngestionRunning: false
     };
 
     const dom = {
@@ -165,6 +166,7 @@
                 dom.statIngestionStatus.textContent = `${run.status} (+${run.stored} new, ${run.duplicates} dup)`;
                 dom.statIngestionTime.textContent = formatIso(run.finishedAt || run.startedAt);
                 if (run.status === "RUNNING") {
+                    state.wasIngestionRunning = true;
                     showAlert(dom.pipelineFeedback, "Ingestion is currently running in the background…");
                     dom.btnIngest.disabled = true;
                     startPolling();
@@ -173,9 +175,10 @@
                     stopPolling();
                     if (run.status === "FAILED" && run.error) {
                         showAlert(dom.pipelineFeedback, `Last ingestion failed: ${run.error}`);
-                    } else {
+                    } else if (state.wasIngestionRunning) {
                         showAlert(dom.pipelineFeedback, "");
                     }
+                    state.wasIngestionRunning = false;
                 }
             }
             showAlert(dom.globalAlert, "");
@@ -504,6 +507,7 @@
         if (!q) return;
         showAlert(dom.searchError, "");
         dom.btnSearch.disabled = true;
+        dom.btnSearch.textContent = "Searching…";
         try {
             const days = Number(dom.windowDays.value) || 7;
             const to = new Date();
@@ -540,22 +544,31 @@
             dom.searchEmpty.classList.add("hidden");
             dom.searchResults.classList.remove("hidden");
         } catch (err) {
+            clear(dom.searchResults);
+            dom.searchResults.classList.add("hidden");
             showAlert(dom.searchError, `Search failed: ${err.message}`);
         } finally {
             dom.btnSearch.disabled = false;
+            dom.btnSearch.textContent = "Search";
         }
     }
 
     function downloadMarkdownReport() {
         const d = state.currentComparison;
         if (!d) return;
+        const periodText = d.reportingPeriod
+            ? `${d.reportingPeriod.from} to ${d.reportingPeriod.to}`
+            : "N/A";
+        const modelText = (d.rag && d.rag.model) || (d.baseline && d.baseline.model) || "N/A";
+        const b = d.comparison && d.comparison.baseline ? d.comparison.baseline : {};
+        const r = d.comparison && d.comparison.rag ? d.comparison.rag : {};
         const lines = [
-            `# CommunityPulse — ${d.communityName} Report`,
+            `# CommunityPulse — ${d.communityName || "Hacker News"} Report`,
             "",
-            d.demoMode ? `> **${d.demoNotice}**\n` : "",
-            `- **Reporting Period (UTC):** ${d.reportingPeriod.from} to ${d.reportingPeriod.to}`,
-            `- **Generated At (UTC):** ${d.generatedAt}`,
-            `- **Model:** ${d.rag.model}`,
+            d.demoMode ? `> **${d.demoNotice || "DEMO MODE"}**\n` : "",
+            `- **Reporting Period (UTC):** ${periodText}`,
+            `- **Generated At (UTC):** ${d.generatedAt || "N/A"}`,
+            `- **Model:** ${modelText}`,
             "",
             ...formatReportMarkdown("RAG-Powered Report", d.rag),
             "",
@@ -565,17 +578,22 @@
             "",
             "| Metric | Baseline | RAG |",
             "|---|---:|---:|",
-            `| Retrieved Documents | ${formatMetric(d.comparison.baseline.retrievedDocumentCount)} | ${formatMetric(d.comparison.rag.retrievedDocumentCount)} |`,
-            `| Supplied to Model | ${formatMetric(d.comparison.baseline.suppliedDocumentCount)} | ${formatMetric(d.comparison.rag.suppliedDocumentCount)} |`,
-            `| Total Citations | ${formatMetric(d.comparison.baseline.totalCitations)} | ${formatMetric(d.comparison.rag.totalCitations)} |`,
-            `| Valid Source References | ${formatMetric(d.comparison.baseline.validSourceReferences)} | ${formatMetric(d.comparison.rag.validSourceReferences)} |`,
-            `| Invalid / Unsupported References | ${formatMetric(d.comparison.baseline.invalidOrUnsupportedReferences)} | ${formatMetric(d.comparison.rag.invalidOrUnsupportedReferences)} |`,
-            `| LLM Latency | ${formatMetric(d.comparison.baseline.llmLatencyMs, " ms")} | ${formatMetric(d.comparison.rag.llmLatencyMs, " ms")} |`,
-            `| End-to-End Latency | ${formatMetric(d.comparison.baseline.endToEndLatencyMs, " ms")} | ${formatMetric(d.comparison.rag.endToEndLatencyMs, " ms")} |`,
-            `| Input Tokens | ${formatMetric(d.comparison.baseline.inputTokens)} | ${formatMetric(d.comparison.rag.inputTokens)} |`,
-            `| Output Tokens | ${formatMetric(d.comparison.baseline.outputTokens)} | ${formatMetric(d.comparison.rag.outputTokens)} |`,
+            `| Retrieved Documents | ${formatMetric(b.retrievedDocumentCount)} | ${formatMetric(r.retrievedDocumentCount)} |`,
+            `| Supplied to Model | ${formatMetric(b.suppliedDocumentCount)} | ${formatMetric(r.suppliedDocumentCount)} |`,
+            `| Total Citations | ${formatMetric(b.totalCitations)} | ${formatMetric(r.totalCitations)} |`,
+            `| Valid Source References | ${formatMetric(b.validSourceReferences)} | ${formatMetric(r.validSourceReferences)} |`,
+            `| Invalid / Unsupported References | ${formatMetric(b.invalidOrUnsupportedReferences)} | ${formatMetric(r.invalidOrUnsupportedReferences)} |`,
+            `| Topics Without Citations | ${formatMetric(b.topicsWithoutCitations)} | ${formatMetric(r.topicsWithoutCitations)} |`,
+            `| Predictions Without Evidence | ${formatMetric(b.predictionsWithoutEvidence)} | ${formatMetric(r.predictionsWithoutEvidence)} |`,
+            `| LLM Latency | ${formatMetric(b.llmLatencyMs, " ms")} | ${formatMetric(r.llmLatencyMs, " ms")} |`,
+            `| End-to-End Latency | ${formatMetric(b.endToEndLatencyMs, " ms")} | ${formatMetric(r.endToEndLatencyMs, " ms")} |`,
+            `| Input Tokens | ${formatMetric(b.inputTokens)} | ${formatMetric(r.inputTokens)} |`,
+            `| Output Tokens | ${formatMetric(b.outputTokens)} | ${formatMetric(r.outputTokens)} |`,
             "",
-            `**Evaluation Criteria:** ${d.comparison.evaluationCriteria}`
+            `**Evaluation Criteria:** ${(d.comparison && d.comparison.evaluationCriteria) || "N/A"}`,
+            "",
+            "### Observed Differences",
+            ...((d.comparison && d.comparison.observations) || []).map(o => `- ${o}`)
         ];
         const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
         const url = URL.createObjectURL(blob);
@@ -593,15 +611,19 @@
         if (report.malformedOutput) {
             return [`## ${heading}`, "", `> **Malformed Output:** ${report.limitationsAndUncertainty}`];
         }
+        const formatRef = (s) => {
+            const safe = safeHttpUrl(s.url);
+            return safe ? `${s.title || safe} (${safe})` : `${s.title || "Source"} (invalid URL omitted)`;
+        };
         const out = [`## ${heading}`, "", "### Executive Summary", report.executiveSummary || "None", "", "### Major Discussion Topics"];
         (report.topics || []).forEach(t => {
             out.push(`- **${t.title}**: ${t.summary}`);
-            (t.sources || []).forEach(s => out.push(`  - Source: ${s.title || s.url} (${s.url})`));
+            (t.sources || []).forEach(s => out.push(`  - Source: ${formatRef(s)}`));
         });
         out.push("", "### Upcoming Week Predictions");
         (report.predictions || []).forEach(p => {
             out.push(`- **${p.statement}** — *Rationale:* ${p.rationale}`);
-            (p.supportingSources || []).forEach(s => out.push(`  - Evidence: ${s.title || s.url} (${s.url})`));
+            (p.supportingSources || []).forEach(s => out.push(`  - Evidence: ${formatRef(s)}`));
         });
         out.push("", "### Limitations & Uncertainty", report.limitationsAndUncertainty || "None");
         return out;

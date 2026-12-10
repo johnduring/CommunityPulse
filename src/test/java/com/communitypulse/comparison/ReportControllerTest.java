@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.communitypulse.config.AiNotConfiguredException;
-import com.communitypulse.report.AiProviderException;
+import com.communitypulse.config.AiProviderException;
 import com.communitypulse.report.ReportProperties;
 import com.communitypulse.retrieval.DateRange;
 import java.time.Instant;
@@ -81,6 +81,22 @@ class ReportControllerTest {
         mvc.perform(get("/api/reports/latest"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(SAMPLE.id().toString()));
+    }
+
+    @Test
+    void postReportsReturnsConflictWhenAlreadyGenerating() throws Exception {
+        when(orchestration.generate(null, false)).thenThrow(new ReportInProgressException());
+
+        mvc.perform(post("/api/reports"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("A live report generation is already in progress"));
+    }
+
+    @Test
+    void demoEndpointRejectsInvalidWindowDays() throws Exception {
+        when(orchestration.generate(99, true)).thenThrow(new IllegalArgumentException("windowDays must be between 1 and 30"));
+
+        mvc.perform(get("/api/reports/demo").param("windowDays", "99")).andExpect(status().isBadRequest());
     }
 
     @Test

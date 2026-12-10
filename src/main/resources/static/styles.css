@@ -211,6 +211,11 @@ body {
     cursor: not-allowed;
 }
 
+.btn:focus-visible, .source-link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
 .btn-primary {
     background: var(--primary);
     color: #ffffff;
@@ -337,6 +342,12 @@ body {
 
 @keyframes spin {
     to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner {
+        animation: none;
+    }
 }
 
 .meta-strip {
@@ -593,12 +604,14 @@ body {
 
 .search-form {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 12px;
 }
 
 .search-form .text-input {
-    flex: 1;
+    flex: 1 1 200px;
+    min-width: 0;
 }
 
 .search-results {

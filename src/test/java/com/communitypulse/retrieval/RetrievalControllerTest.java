@@ -68,6 +68,23 @@ class RetrievalControllerTest {
     }
 
     @Test
+    void overlyLongQueryIsRejected() throws Exception {
+        mvc.perform(get("/api/documents/search").param("q", "a".repeat(501)))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(retriever);
+    }
+
+    @Test
+    void nonPositiveLimitIsClampedToOne() throws Exception {
+        when(retriever.search(any(), any(), anyInt())).thenReturn(List.of());
+
+        mvc.perform(get("/api/documents/search").param("q", "x").param("limit", "0"))
+                .andExpect(status().isOk());
+
+        verify(retriever).search(eq("x"), any(), eq(1));
+    }
+
+    @Test
     void invertedRangeIsRejected() throws Exception {
         mvc.perform(get("/api/documents/search").param("q", "x")
                         .param("from", "2026-12-10T00:00:00Z").param("to", "2026-12-01T00:00:00Z"))

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Computes deterministic A/B metrics for baseline and RAG reports.
- * Citation validation checks only whether a cited URL exists in the retrieved source set for that report;
+ * Citation validation checks only whether a cited URL exists in the prompt-supplied source set for that report;
  * it does NOT verify factual accuracy or whether the cited source actually supports the surrounding claim.
  */
 @Service

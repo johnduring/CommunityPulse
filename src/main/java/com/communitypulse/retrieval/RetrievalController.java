@@ -19,6 +19,7 @@ class RetrievalController {
 
     private static final int DEFAULT_WINDOW_DAYS = 7;
     private static final int MAX_LIMIT = 50;
+    private static final int MAX_QUERY_LENGTH = 500;
 
     private final SemanticRetriever retriever;
     private final DocumentRepository documents;
@@ -38,6 +39,9 @@ class RetrievalController {
             @RequestParam(defaultValue = "10") int limit) {
         if (q.isBlank()) {
             throw badRequest("Query 'q' must not be blank");
+        }
+        if (q.length() > MAX_QUERY_LENGTH) {
+            throw badRequest("Query 'q' must not exceed " + MAX_QUERY_LENGTH + " characters");
         }
         return retriever.search(q, resolveRange(from, to), clamp(limit));
     }

@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,6 +25,7 @@ public class ReportOrchestrationService {
     static final int MIN_WINDOW_DAYS = 1;
     static final int MAX_WINDOW_DAYS = 30;
 
+    private final AtomicBoolean generating = new AtomicBoolean();
     private final BaselineReportGenerator baselineGenerator;
     private final RagReportGenerator ragGenerator;
     private final ComparisonService comparisonService;
@@ -61,24 +63,30 @@ public class ReportOrchestrationService {
             return demoProvider.sampleComparison(reportingPeriod, generatedAt);
         }
         ai.requireConfigured();
+        if (!generating.compareAndSet(false, true)) {
+            throw new ReportInProgressException();
+        }
+        try {
+            CommunityReport baseline = baselineGenerator.generate(reportingPeriod, generatedAt);
+            RagGenerationResult ragResult = ragGenerator.generate(reportingPeriod, generatedAt);
+            ComparisonSummary summary = comparisonService.compare(
+                    baseline, ragResult.report(), ragResult.suppliedDocuments());
 
-        CommunityReport baseline = baselineGenerator.generate(reportingPeriod, generatedAt);
-        RagGenerationResult ragResult = ragGenerator.generate(reportingPeriod, generatedAt);
-        ComparisonSummary summary = comparisonService.compare(
-                baseline, ragResult.report(), ragResult.suppliedDocuments());
-
-        ReportComparison comparison = new ReportComparison(
-                UUID.randomUUID(),
-                false,
-                null,
-                properties.communityName(),
-                reportingPeriod,
-                generatedAt,
-                baseline,
-                ragResult.report(),
-                summary);
-        repository.save(comparison);
-        return comparison;
+            ReportComparison comparison = new ReportComparison(
+                    UUID.randomUUID(),
+                    false,
+                    null,
+                    properties.communityName(),
+                    reportingPeriod,
+                    generatedAt,
+                    baseline,
+                    ragResult.report(),
+                    summary);
+            repository.save(comparison);
+            return comparison;
+        } finally {
+            generating.set(false);
+        }
     }
 
     public Optional<ReportComparison> latest() {

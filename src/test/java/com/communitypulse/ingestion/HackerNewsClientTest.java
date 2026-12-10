@@ -90,6 +90,18 @@ class HackerNewsClientTest {
     }
 
     @Test
+    void retriesRateLimitAndIoTimeouts() {
+        server.expect(method(HttpMethod.GET)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(method(HttpMethod.GET)).andRespond(request -> {
+            throw new java.net.SocketTimeoutException("read timed out");
+        });
+        server.expect(method(HttpMethod.GET)).andRespond(withJson(page(1, 1, 0)));
+
+        assertThat(client(30, 10).fetchStories(FROM, FROM.plus(Duration.ofDays(1)))).hasSize(1);
+        server.verify();
+    }
+
+    @Test
     void doesNotRetryClientErrors() {
         server.expect(method(HttpMethod.GET)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
         HackerNewsClient client = client(30, 10);

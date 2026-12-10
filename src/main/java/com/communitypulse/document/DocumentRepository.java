@@ -97,6 +97,9 @@ public class DocumentRepository {
     }
 
     public void markIndexed(Collection<UUID> ids, Instant indexedAt) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
         jdbc.sql("""
                         UPDATE community_document
                            SET index_status = 'INDEXED', indexed_at = :indexedAt, index_error = NULL

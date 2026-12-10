@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.communitypulse.config.AiProviderException;
 import com.communitypulse.document.DocumentType;
 import com.communitypulse.retrieval.DateRange;
 import com.communitypulse.retrieval.RetrievedDocument;
@@ -112,6 +113,28 @@ class ReportGeneratorsTest {
         assertThatThrownBy(() -> baselineGenerator.generate(RANGE, NOW))
                 .isInstanceOf(AiProviderException.class)
                 .hasMessageContaining("BASELINE");
+    }
+
+    @Test
+    void handlesNullAndMalformedChatResponsesGracefully() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(null);
+
+        CommunityReport report = baselineGenerator.generate(RANGE, NOW);
+
+        assertThat(report.malformedOutput()).isTrue();
+        assertThat(report.model()).isEqualTo("gpt-4o-mini");
+        assertThat(report.inputTokens()).isNull();
+        assertThat(report.outputTokens()).isNull();
+    }
+
+    @Test
+    void ragGeneratorWrapsChatProviderFailures() {
+        when(retriever.retrieveDiverse(RANGE)).thenReturn(List.of());
+        when(chatModel.call(any(Prompt.class))).thenThrow(new RuntimeException("timeout"));
+
+        assertThatThrownBy(() -> ragGenerator.generate(RANGE, NOW))
+                .isInstanceOf(AiProviderException.class)
+                .hasMessageContaining("RAG");
     }
 
     private static ChatResponse response(String text, String model, int promptTokens, int completionTokens) {

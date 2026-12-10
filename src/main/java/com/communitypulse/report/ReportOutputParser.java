@@ -3,6 +3,7 @@ package com.communitypulse.report;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +47,7 @@ public class ReportOutputParser {
             return new ParsedReport(summary, topics, predictions, limitations, false, null);
         } catch (Exception e) {
             log.warn("Failed to parse structured report JSON: {}", e.getMessage());
-            return malformed("Model returned malformed JSON: " + e.getMessage(), rawText);
+            return malformed("Model returned malformed JSON.", rawText);
         }
     }
 
@@ -108,7 +109,7 @@ public class ReportOutputParser {
             return null;
         }
         try {
-            return Instant.parse(value);
+            return OffsetDateTime.parse(value).toInstant();
         } catch (DateTimeParseException ignored) {
             return null;
         }

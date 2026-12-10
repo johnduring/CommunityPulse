@@ -41,7 +41,7 @@ class EmbeddingIndexerTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private EmbeddingIndexer indexer(String apiKey) {
-        return new EmbeddingIndexer(store, documents, properties, new AiAvailability(apiKey), clock);
+        return new EmbeddingIndexer(store, documents, properties, new AiAvailability(apiKey), Runnable::run, clock);
     }
 
     @Test
@@ -120,6 +120,43 @@ class EmbeddingIndexerTest {
                     && vector.getText().contains("Comment: HNSW recall improves")
                     && "Comment on: Pgvector Tuning".equals(vector.getMetadata().get("title"));
         }));
+    }
+
+    @Test
+    void shortCircuitsProviderWideErrorsWithoutIndividualRetries() {
+        var docs = List.of(doc(1), doc(2));
+        when(documents.findIndexable(5, 100)).thenReturn(docs);
+        doThrow(new org.springframework.web.client.ResourceAccessException("timeout")).when(store).add(anyList());
+
+        IndexingResult result = indexer("key").indexPending();
+
+        assertThat(result.indexed()).isZero();
+        assertThat(result.failed()).isEqualTo(2);
+        verify(store, org.mockito.Mockito.times(1)).add(anyList());
+        verify(documents).markFailed(docs.get(0).id(), "AI provider error");
+        verify(documents).markFailed(docs.get(1).id(), "AI provider error");
+    }
+
+    @Test
+    void skipsOverlappingPassWhileLockIsHeld() throws Exception {
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        when(documents.findIndexable(5, 100)).thenAnswer(inv -> {
+            started.countDown();
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            return List.of();
+        });
+        var indexer = indexer("key");
+        var thread = new Thread(indexer::indexPending);
+        thread.start();
+        assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+        IndexingResult concurrent = indexer.indexPending();
+        release.countDown();
+        thread.join(5000);
+
+        assertThat(concurrent.indexed()).isZero();
+        verify(documents, org.mockito.Mockito.times(1)).findIndexable(5, 100);
     }
 
     @Test
