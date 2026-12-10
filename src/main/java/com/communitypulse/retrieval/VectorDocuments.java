@@ -22,15 +22,21 @@ final class VectorDocuments {
     }
 
     static Document toVectorDocument(CommunityDocument doc) {
+        return toVectorDocument(doc, null);
+    }
+
+    /** Contextualizes comments with their parent story title when available. */
+    static Document toVectorDocument(CommunityDocument doc, String parentTitle) {
+        String effectiveTitle = effectiveTitle(doc, parentTitle);
         Document.Builder builder = Document.builder()
                 .id(doc.id().toString())
-                .text(embeddedText(doc))
+                .text(embeddedText(doc, parentTitle))
                 .metadata(HN_ID, doc.hnId())
                 .metadata(TYPE, doc.type().name())
                 .metadata(SOURCE_URL, doc.sourceUrl())
                 .metadata(CREATED_AT_EPOCH, doc.createdAt().getEpochSecond());
-        if (doc.title() != null) {
-            builder.metadata(TITLE, doc.title());
+        if (effectiveTitle != null && !effectiveTitle.isBlank()) {
+            builder.metadata(TITLE, effectiveTitle);
         }
         return builder.build();
     }
@@ -48,7 +54,20 @@ final class VectorDocuments {
                 doc.getScore() == null ? 0.0 : doc.getScore());
     }
 
-    private static String embeddedText(CommunityDocument doc) {
+    private static String effectiveTitle(CommunityDocument doc, String parentTitle) {
+        if (doc.title() != null && !doc.title().isBlank()) {
+            return doc.title();
+        }
+        if (doc.type() == DocumentType.COMMENT && parentTitle != null && !parentTitle.isBlank()) {
+            return "Comment on: " + parentTitle;
+        }
+        return null;
+    }
+
+    private static String embeddedText(CommunityDocument doc, String parentTitle) {
+        if (doc.type() == DocumentType.COMMENT && parentTitle != null && !parentTitle.isBlank()) {
+            return "Story: " + parentTitle + "\nComment: " + doc.body();
+        }
         return Stream.of(doc.title(), doc.body())
                 .filter(part -> part != null && !part.isBlank())
                 .collect(Collectors.joining("\n"));

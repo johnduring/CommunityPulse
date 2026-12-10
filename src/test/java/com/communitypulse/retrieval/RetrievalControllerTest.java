@@ -102,11 +102,16 @@ class RetrievalControllerTest {
 
     @Test
     void indexingStatusIsExposed() throws Exception {
-        when(indexer.status()).thenReturn(new IndexingResult(0, 0, 12, false));
+        when(indexer.status()).thenReturn(IndexingResult.of(0, 0, false, 30, 10, 2));
 
         mvc.perform(get("/api/indexing/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unindexed").value(12))
+                .andExpect(jsonPath("$.totalDocuments").value(42))
+                .andExpect(jsonPath("$.indexedDocuments").value(30))
+                .andExpect(jsonPath("$.pendingDocuments").value(10))
+                .andExpect(jsonPath("$.failedDocuments").value(2))
+                .andExpect(jsonPath("$.coveragePercent").value(71.4))
                 .andExpect(jsonPath("$.aiConfigured").value(false));
     }
 }

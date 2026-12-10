@@ -23,6 +23,7 @@ public record CommunityReport(
         Integer inputTokens,
         Integer outputTokens,
         int retrievedDocumentCount,
+        int suppliedDocumentCount,
         boolean malformedOutput,
         String rawOutputExcerpt) {
 

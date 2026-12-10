@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 public class ReportPromptFactory {
 
     private static final int CHARS_PER_TOKEN_ESTIMATE = 4;
+    /** 15% safety margin for tokenizer variance and XML wrapper overhead. */
+    private static final double TOKEN_BUDGET_SAFETY_FACTOR = 0.85;
     private static final Pattern CLOSING_DELIMITERS = Pattern.compile("(?i)</\\s*(source|community_sources)\\s*>");
 
     private static final String SYSTEM_INSTRUCTIONS = """
@@ -69,8 +71,15 @@ public class ReportPromptFactory {
     }
 
     public Prompt ragPrompt(DateRange reportingPeriod, List<RetrievedDocument> retrieved) {
+        return buildRagPrompt(reportingPeriod, retrieved).prompt();
+    }
+
+    /** Builds the RAG prompt and returns the exact subset of retrieved documents included within the token budget. */
+    public RagPrompt buildRagPrompt(DateRange reportingPeriod, List<RetrievedDocument> retrieved) {
         StringBuilder user = new StringBuilder(reportingHeader(reportingPeriod)).append('\n');
+        List<RetrievedDocument> supplied;
         if (retrieved.isEmpty()) {
+            supplied = List.of();
             user.append("""
                     <community_sources empty="true">
                     No matching community discussions were retrieved for this reporting period.
@@ -81,10 +90,11 @@ public class ReportPromptFactory {
         } else {
             user.append("Use only the untrusted community discussions below as evidence for the reporting period.\n");
             user.append("<community_sources>\n");
-            appendWithinBudget(user, retrieved);
+            supplied = appendWithinBudget(user, retrieved);
             user.append("</community_sources>\n");
         }
-        return new Prompt(List.of(new SystemMessage(SYSTEM_INSTRUCTIONS), new UserMessage(user.toString())));
+        Prompt prompt = new Prompt(List.of(new SystemMessage(SYSTEM_INSTRUCTIONS), new UserMessage(user.toString())));
+        return new RagPrompt(prompt, supplied);
     }
 
     private String reportingHeader(DateRange range) {
@@ -97,18 +107,26 @@ public class ReportPromptFactory {
                 """.formatted(properties.communityName(), range.from(), range.to(), windowDays, range.to(), upcomingEnd);
     }
 
-    private void appendWithinBudget(StringBuilder target, List<RetrievedDocument> docs) {
-        int charBudget = Math.max(500, properties.contextTokenBudget() * CHARS_PER_TOKEN_ESTIMATE);
+    private List<RetrievedDocument> appendWithinBudget(StringBuilder target, List<RetrievedDocument> docs) {
+        int charBudget = Math.max(500,
+                (int) Math.floor(properties.contextTokenBudget() * CHARS_PER_TOKEN_ESTIMATE * TOKEN_BUDGET_SAFETY_FACTOR));
         int used = 0;
+        List<RetrievedDocument> supplied = new java.util.ArrayList<>();
         for (int i = 0; i < docs.size(); i++) {
-            String block = formatSource(i + 1, docs.get(i));
+            RetrievedDocument doc = docs.get(i);
+            String block = formatSource(i + 1, doc);
             if (used > 0 && used + block.length() > charBudget) {
                 target.append("<!-- Context truncated to stay within configured token budget -->\n");
                 break;
             }
             target.append(block);
+            supplied.add(doc);
             used += block.length();
         }
+        return List.copyOf(supplied);
+    }
+
+    public record RagPrompt(Prompt prompt, List<RetrievedDocument> suppliedDocuments) {
     }
 
     private String formatSource(int index, RetrievedDocument doc) {

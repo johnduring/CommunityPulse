@@ -23,6 +23,6 @@ public class BaselineReportGenerator {
     public CommunityReport generate(DateRange reportingPeriod, Instant generatedAt) {
         long startNanos = System.nanoTime();
         Prompt prompt = promptFactory.baselinePrompt(reportingPeriod);
-        return runner.run(ReportMode.BASELINE, prompt, reportingPeriod, generatedAt, 0, startNanos);
+        return runner.run(ReportMode.BASELINE, prompt, reportingPeriod, generatedAt, 0, 0, startNanos);
     }
 }

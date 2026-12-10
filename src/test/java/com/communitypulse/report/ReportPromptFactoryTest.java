@@ -55,7 +55,7 @@ class ReportPromptFactoryTest {
     }
 
     @Test
-    void ragPromptHonoursConfiguredTokenBudget() {
+    void ragPromptHonoursConfiguredTokenBudgetAndReturnsExactSuppliedSubset() {
         var manyDocs = List.of(
                 doc(1, "First", "a".repeat(120)),
                 doc(2, "Second", "b".repeat(120)),
@@ -63,10 +63,13 @@ class ReportPromptFactoryTest {
                 doc(4, "Fourth", "d".repeat(120)),
                 doc(5, "Fifth", "e".repeat(120)));
 
-        String userText = factory.ragPrompt(RANGE, manyDocs).getInstructions().get(1).getText();
+        var built = factory.buildRagPrompt(RANGE, manyDocs);
+        String userText = built.prompt().getInstructions().get(1).getText();
 
         assertThat(userText).contains("id=\"S1\"").contains("Context truncated to stay within configured token budget");
         assertThat(userText).doesNotContain("id=\"S5\"");
+        assertThat(built.suppliedDocuments()).hasSizeLessThan(manyDocs.size());
+        assertThat(built.suppliedDocuments()).isNotEmpty();
     }
 
     @Test

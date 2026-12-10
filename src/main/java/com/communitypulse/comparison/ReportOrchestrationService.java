@@ -65,7 +65,7 @@ public class ReportOrchestrationService {
         CommunityReport baseline = baselineGenerator.generate(reportingPeriod, generatedAt);
         RagGenerationResult ragResult = ragGenerator.generate(reportingPeriod, generatedAt);
         ComparisonSummary summary = comparisonService.compare(
-                baseline, ragResult.report(), ragResult.retrievedDocuments());
+                baseline, ragResult.report(), ragResult.suppliedDocuments());
 
         ReportComparison comparison = new ReportComparison(
                 UUID.randomUUID(),

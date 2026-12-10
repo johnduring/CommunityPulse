@@ -89,7 +89,9 @@ class ReportGeneratorsTest {
                 .contains("Details on HNSW");
         assertThat(result.report().mode()).isEqualTo(ReportMode.RAG);
         assertThat(result.report().retrievedDocumentCount()).isEqualTo(1);
+        assertThat(result.report().suppliedDocumentCount()).isEqualTo(1);
         assertThat(result.retrievedDocuments()).containsExactly(doc);
+        assertThat(result.suppliedDocuments()).containsExactly(doc);
     }
 
     @Test

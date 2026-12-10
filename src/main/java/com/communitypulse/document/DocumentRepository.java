@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -64,6 +66,20 @@ public class DocumentRepository {
                 .param("status", status.name())
                 .query(Long.class)
                 .single();
+    }
+
+    /** Looks up titles for parent stories so comment embeddings can include thread context. */
+    public Map<Long, String> findTitlesByHnIds(Collection<Long> hnIds) {
+        if (hnIds == null || hnIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> titles = new HashMap<>();
+        jdbc.sql("SELECT hn_id, title FROM community_document WHERE hn_id IN (:hnIds) AND title IS NOT NULL")
+                .param("hnIds", hnIds)
+                .query(rs -> {
+                    titles.put(rs.getLong("hn_id"), rs.getString("title"));
+                });
+        return titles;
     }
 
     /** PENDING documents, plus FAILED ones that still have retry attempts left. Newest first. */

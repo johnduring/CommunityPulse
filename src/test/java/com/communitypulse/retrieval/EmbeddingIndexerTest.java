@@ -104,6 +104,25 @@ class EmbeddingIndexerTest {
     }
 
     @Test
+    void contextualizesCommentEmbeddingsWithParentStoryTitle() {
+        var comment = new CommunityDocument(UUID.randomUUID(), 20, DocumentType.COMMENT, 10L, null,
+                "HNSW recall improves with higher ef_search.", "bob",
+                "https://news.ycombinator.com/item?id=20", null, null,
+                Instant.parse("2026-12-09T11:00:00Z"), "hash-comment");
+        when(documents.findIndexable(5, 100)).thenReturn(List.of(comment));
+        when(documents.findTitlesByHnIds(java.util.Set.of(10L))).thenReturn(java.util.Map.of(10L, "Pgvector Tuning"));
+
+        indexer("key").indexPending();
+
+        verify(store).add(org.mockito.ArgumentMatchers.<List<Document>>argThat(added -> {
+            Document vector = added.getFirst();
+            return vector.getText().contains("Story: Pgvector Tuning")
+                    && vector.getText().contains("Comment: HNSW recall improves")
+                    && "Comment on: Pgvector Tuning".equals(vector.getMetadata().get("title"));
+        }));
+    }
+
+    @Test
     void doesNothingWithoutApiKeyAndLeavesDocumentsPending() {
         IndexingResult result = indexer(" ").indexPending();
 

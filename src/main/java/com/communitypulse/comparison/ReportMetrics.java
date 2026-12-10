@@ -6,6 +6,7 @@ package com.communitypulse.comparison;
  */
 public record ReportMetrics(
         int retrievedDocumentCount,
+        int suppliedDocumentCount,
         int totalCitations,
         int validSourceReferences,
         int invalidOrUnsupportedReferences,

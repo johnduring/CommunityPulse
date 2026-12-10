@@ -34,7 +34,7 @@ class LlmReportRunner {
     }
 
     CommunityReport run(ReportMode mode, Prompt prompt, DateRange reportingPeriod, Instant generatedAt,
-                        int retrievedCount, long endToEndStartNanos) {
+                        int retrievedCount, int suppliedCount, long endToEndStartNanos) {
         long llmStartNanos = System.nanoTime();
         ChatResponse response = callModel(mode, prompt);
         long llmLatencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - llmStartNanos);
@@ -63,6 +63,7 @@ class LlmReportRunner {
                 usage == null ? null : usage.getPromptTokens(),
                 usage == null ? null : usage.getCompletionTokens(),
                 retrievedCount,
+                suppliedCount,
                 parsed.malformed(),
                 parsed.rawExcerpt());
     }

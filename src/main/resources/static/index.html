@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CommunityPulse — Hacker News RAG vs. Baseline Analytics</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="app-header">
+    <div class="container header-inner">
+        <div class="brand-block">
+            <div class="brand-title-row">
+                <h1>CommunityPulse</h1>
+                <span class="pill pill-community">Hacker News</span>
+                <span id="mode-indicator" class="pill pill-neutral" aria-live="polite">Checking mode…</span>
+            </div>
+            <p class="brand-subtitle">
+                Weekly Community Voices synthesis, upcoming-week predictions, and evidence-based A/B comparison between traditional LLM generation and Retrieval-Augmented Generation (RAG).
+            </p>
+        </div>
+        <div class="header-controls">
+            <label for="window-days" class="control-label">Reporting period</label>
+            <select id="window-days" class="select-input">
+                <option value="7" selected>Past 7 days</option>
+                <option value="3">Past 3 days</option>
+                <option value="14">Past 14 days</option>
+                <option value="30">Past 30 days</option>
+            </select>
+        </div>
+    </div>
+</header>
+
+<main class="container main-stack">
+    <div id="global-alert" class="alert alert-error hidden" role="alert"></div>
+
+    <!-- 1. Ingestion & Indexing Dashboard -->
+    <section class="card" aria-labelledby="pipeline-heading">
+        <div class="section-header">
+            <div>
+                <h2 id="pipeline-heading">Ingestion &amp; Vector Indexing</h2>
+                <p class="section-subtitle">Collected Hacker News discussions and pgvector embedding coverage.</p>
+            </div>
+            <div class="button-group">
+                <button id="btn-ingest" class="btn btn-secondary" type="button">Run Ingestion</button>
+                <button id="btn-index" class="btn btn-secondary" type="button">Run Indexing</button>
+                <button id="btn-refresh" class="btn btn-ghost" type="button">Refresh</button>
+            </div>
+        </div>
+
+        <div id="pipeline-feedback" class="inline-status hidden" aria-live="polite"></div>
+
+        <div class="stats-grid">
+            <div class="stat-tile">
+                <span class="stat-label">Total Collected</span>
+                <span id="stat-total" class="stat-value">—</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Indexed</span>
+                <span id="stat-indexed" class="stat-value stat-ok">—</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Pending</span>
+                <span id="stat-pending" class="stat-value">—</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Failed</span>
+                <span id="stat-failed" class="stat-value stat-warn">—</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Indexing Coverage</span>
+                <span id="stat-coverage" class="stat-value">—</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Last Ingestion</span>
+                <span id="stat-ingestion-status" class="stat-value-sm">Not run yet</span>
+                <span id="stat-ingestion-time" class="stat-meta">—</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. Report Generation Controls -->
+    <section class="card" aria-labelledby="generate-heading">
+        <div class="section-header">
+            <div>
+                <h2 id="generate-heading">Community Voices Report &amp; A/B Comparison</h2>
+                <p class="section-subtitle">
+                    Runs the same model, instructions, and UTC reporting window with and without retrieved community context.
+                </p>
+            </div>
+            <div class="button-group">
+                <button id="btn-generate" class="btn btn-primary" type="button">Generate Reports</button>
+                <button id="btn-demo" class="btn btn-secondary" type="button">Load Demo Report</button>
+                <button id="btn-download" class="btn btn-ghost" type="button" disabled>Download Markdown</button>
+            </div>
+        </div>
+
+        <div id="report-loading" class="loading-bar hidden" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="report-loading-text">Generating baseline and RAG reports…</span>
+        </div>
+
+        <div id="report-error" class="alert alert-error hidden" role="alert"></div>
+        <div id="demo-banner" class="alert alert-demo hidden" role="status"></div>
+
+        <div id="report-meta" class="meta-strip hidden">
+            <div><span class="meta-label">Community:</span> <span id="meta-community">—</span></div>
+            <div><span class="meta-label">Reporting Period (UTC):</span> <span id="meta-period">—</span></div>
+            <div><span class="meta-label">Generated At (UTC):</span> <span id="meta-generated">—</span></div>
+            <div><span class="meta-label">Model:</span> <span id="meta-model">—</span></div>
+        </div>
+    </section>
+
+    <!-- 3. Side-by-Side Community Voices Reports -->
+    <section id="reports-section" aria-labelledby="reports-heading">
+        <h2 id="reports-heading" class="sr-only">Side-by-Side Reports</h2>
+        <div id="reports-empty" class="card empty-state">
+            <p class="empty-title">No report loaded yet</p>
+            <p class="empty-body">
+                Click <strong>Generate Reports</strong> to run a live baseline vs. RAG comparison (requires an OpenAI API key and indexed discussions), or click <strong>Load Demo Report</strong> to explore clearly labeled sample output without credentials.
+            </p>
+        </div>
+
+        <div id="reports-grid" class="reports-grid hidden">
+            <article id="baseline-card" class="card report-column" aria-label="Traditional LLM Baseline Report"></article>
+            <article id="rag-card" class="card report-column" aria-label="RAG-Powered Report"></article>
+        </div>
+    </section>
+
+    <!-- 4. A/B Comparison Dashboard -->
+    <section id="comparison-section" class="card hidden" aria-labelledby="comparison-heading">
+        <div class="section-header">
+            <div>
+                <h2 id="comparison-heading">Measured A/B Comparison</h2>
+                <p class="section-subtitle">Automated metrics computed directly from backend outputs.</p>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table class="metrics-table">
+                <thead>
+                <tr>
+                    <th scope="col">Metric</th>
+                    <th scope="col">Traditional LLM (Baseline)</th>
+                    <th scope="col">RAG-Powered</th>
+                </tr>
+                </thead>
+                <tbody id="metrics-tbody"></tbody>
+            </table>
+        </div>
+
+        <div class="callout-info">
+            <strong>Evaluation Criteria &amp; Scope:</strong>
+            <span id="evaluation-criteria"></span>
+        </div>
+
+        <div class="observations-block">
+            <h3>Observed Differences</h3>
+            <ul id="observations-list" class="observations-list"></ul>
+        </div>
+    </section>
+
+    <!-- 5. Retrieval Analytics & Semantic Search -->
+    <section class="analytics-grid" aria-label="Retrieval Analytics and Search">
+        <div class="card">
+            <div class="section-header">
+                <div>
+                    <h2>Most Frequently Retrieved Discussions</h2>
+                    <p class="section-subtitle">Discussions most often selected as RAG context.</p>
+                </div>
+            </div>
+            <div id="top-retrieved-empty" class="empty-inline">No discussions have been retrieved for RAG reports yet.</div>
+            <ol id="top-retrieved-list" class="bar-list hidden"></ol>
+        </div>
+
+        <div class="card">
+            <div class="section-header">
+                <div>
+                    <h2>Semantic Search</h2>
+                    <p class="section-subtitle">Query indexed discussions within the selected reporting window.</p>
+                </div>
+            </div>
+            <form id="search-form" class="search-form">
+                <label for="search-input" class="sr-only">Search community discussions</label>
+                <input id="search-input" class="text-input" type="search" placeholder="e.g. pgvector indexing, local LLMs, Rust kernel…" required>
+                <button id="btn-search" class="btn btn-secondary" type="submit">Search</button>
+            </form>
+            <div id="search-error" class="alert alert-error hidden" role="alert"></div>
+            <div id="search-empty" class="empty-inline">Enter a topic to run date-filtered semantic retrieval.</div>
+            <ul id="search-results" class="search-results hidden"></ul>
+        </div>
+    </section>
+</main>
+
+<footer class="app-footer">
+    <div class="container">
+        CommunityPulse &middot; Spring Boot + Spring AI + PostgreSQL/pgvector &middot; External community content is treated as untrusted data.
+    </div>
+</footer>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

@@ -50,7 +50,8 @@ class ReportOrchestrationServiceTest {
         var baseline = stubReport(ReportMode.BASELINE);
         var rag = stubReport(ReportMode.RAG);
         when(baselineGenerator.generate(EXPECTED_RANGE, NOW)).thenReturn(baseline);
-        when(ragGenerator.generate(EXPECTED_RANGE, NOW)).thenReturn(new RagGenerationResult(rag, List.of()));
+        when(ragGenerator.generate(EXPECTED_RANGE, NOW))
+                .thenReturn(new RagGenerationResult(rag, List.of(), List.of()));
 
         ReportComparison result = service("live-key").generate(null, false);
 
@@ -90,6 +91,6 @@ class ReportOrchestrationServiceTest {
 
     private static CommunityReport stubReport(ReportMode mode) {
         return new CommunityReport(mode, "Hacker News", EXPECTED_RANGE, "Summary", List.of(), List.of(),
-                "Limits", "gpt-4o-mini", NOW, 100L, 120L, 80, 40, 0, false, null);
+                "Limits", "gpt-4o-mini", NOW, 100L, 120L, 80, 40, 0, 0, false, null);
     }
 }

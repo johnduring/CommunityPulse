@@ -66,6 +66,7 @@ public class DemoReportProvider {
                 null,
                 null,
                 0,
+                0,
                 false,
                 null);
 
@@ -99,16 +100,18 @@ public class DemoReportProvider {
                 null,
                 null,
                 0,
+                0,
                 false,
                 null);
 
-        var baselineMetrics = new ReportMetrics(0, 0, 0, 0, 1, 1, null, null, null, null);
-        var ragMetrics = new ReportMetrics(0, 3, 0, 3, 0, 0, null, null, null, null);
+        var baselineMetrics = new ReportMetrics(0, 0, 0, 0, 0, 1, 1, null, null, null, null);
+        var ragMetrics = new ReportMetrics(0, 0, 3, 0, 3, 0, 0, null, null, null, null);
         var summary = new ComparisonSummary(
                 baselineMetrics,
                 ragMetrics,
-                "DEMO MODE: Sample metrics only. Live retrieval did not run, so retrievedDocumentCount is 0 "
-                        + "and latency/token fields are null rather than fabricated.",
+                List.of(),
+                "DEMO MODE: Sample metrics only. Live retrieval did not run, so retrievedDocumentCount and "
+                        + "suppliedDocumentCount are 0 and latency/token fields are null rather than fabricated.",
                 List.of(
                         "Demo mode active: configure OPENAI_API_KEY to execute live baseline and RAG generation.",
                         "Sample RAG output demonstrates source-citation structure; live runs validate cited URLs "
