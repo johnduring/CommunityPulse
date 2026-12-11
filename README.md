@@ -129,23 +129,41 @@ mvn test
 
 JaCoCo generates an HTML and CSV coverage report at `target/site/jacoco/` on every `mvn test` run. Testcontainers tests (`DocumentRepositoryTest`, `VectorRetrievalIntegrationTest`, `ReportComparisonRepositoryTest`) run automatically when Docker is available and are skipped otherwise.
 
-### Actual Recorded Results (Unit & Web-Slice Suite)
+### Actual Verified Results (Ubuntu DigitalOcean Droplet + Docker Engine)
 
-- **Maven unit/MVC tests executed (`mvn -B -o -ntp test` on commit `8e72e50`):** **97 total, 92 passed, 0 failures, 0 errors, 5 skipped** (Docker unavailable in the build environment).
-- **Clean-checkout verification:** Fresh `git clone` compiled all 58 main classes and 19 test classes, passed all 89 non-Docker tests, and packaged the executable Spring Boot fat JAR cleanly.
-- **JaCoCo instruction coverage (`target/site/jacoco/jacoco.csv`):**
-  - **Overall bundle (65 classes):** **83.6%** (`4,141 / 4,954` instructions; 521 of 813 missed instructions are in the 3 Docker-skipped PostgreSQL repositories).
-  - **Core business logic packages (excluding DB repositories):** `report` **95.3%**, `retrieval` **94.0%**, `comparison` **96.7%**, `ingestion` **95.2%**.
+- **Full Maven + Testcontainers suite (`mvn clean test`):** **97 total, 97 passed, 0 failures, 0 errors, 0 skipped** — including all 5 PostgreSQL 16 + `pgvector` Testcontainers integration tests (`DocumentRepositoryTest`, `VectorRetrievalIntegrationTest`, `ReportComparisonRepositoryTest`).
+- **JaCoCo code coverage (`target/site/jacoco/jacoco.csv` with integration tests):** **91.7% instructions** (`4,507 / 4,915`) | **71.8% branches** (`227 / 316`).
+- **Docker Compose & Database verification:**
+  - Demo Mode smoke test (blank `OPENAI_API_KEY=`): `/actuator/health` → `{"status":"UP"}`, `/api/indexing/status` → `aiConfigured: false`.
+  - Loopback-only bindings verified via `ss -tlnp`: `127.0.0.1:8080` and `127.0.0.1:5432` only.
+  - All 7 Liquibase changesets (`001`–`004`) executed cleanly; `pgvector` `1.0.0` installed; `vector_store` created with `vector(1536)` and `ix_vector_store_embedding` HNSW (`vector_cosine_ops`).
+- **Live Hacker News & OpenAI validation (`2026-12-11`):**
+  - Hourly scheduled ingestion + manual indexing collected and embedded **1,956 documents** (`215` stories + `1,741` comments) into **1,956 `vector(1536)` embeddings** (100% indexed, 0 failed).
+  - Live 7-day A/B comparison (`gpt-4o-mini`, persisted in `report_comparison` with `demo_mode = false`):
 
-### Validation Still Pending Live Infrastructure
+| Metric | Traditional LLM (Baseline) | RAG-Powered |
+|---|---:|---:|
+| Retrieved Documents | 0 | 40 |
+| Documents Supplied to Model | 0 | 31 |
+| Total Citations | 0 | 8 |
+| Valid Source References | 0 | 8 |
+| Invalid / Unsupported References | 0 | 0 |
+| Topics Without Citations | 0 | 0 |
+| Predictions Without Evidence | 0 | 0 |
+| LLM Generation Latency | 3,113 ms | 14,880 ms |
+| End-to-End Latency | 3,125 ms | 17,591 ms |
+| Input Tokens | 467 | 5,523 |
+| Output Tokens | 105 | 867 |
 
-Docker, PostgreSQL 16 + `pgvector`, and `OPENAI_API_KEY` were not available in the development environment. Therefore, the following items are **not yet verified** and must be executed on a Docker + OpenAI-enabled machine before final submission:
-- All 5 Testcontainers integration tests (Liquibase `001`–`003`, `pgvector` HNSW index, date-filtered vector search, `JSONB` persistence).
-- `docker compose up --build` end-to-end startup.
-- Live Algolia HN ingestion, live OpenAI embeddings and A/B report generation (real token/latency measurements and real A/B comparison artifact).
-- Live browser visual verification and real screenshots.
+  - **Observed trade-offs:** RAG grounded every cited claim in prompt-supplied Hacker News URLs (`8/8` verified; `31/40` retrieved documents fit within the 6,000-token budget at `5,523` actual input tokens), at the cost of ~5.6× higher end-to-end latency (`17.6s` vs. `3.1s`) and ~11.8× more input tokens. Baseline responded ~5.6× faster and honestly declined to fabricate recent discussions (`0` citations).
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for DigitalOcean Ubuntu Droplet deployment and SSH-tunnel validation instructions, and [HANDOVER.md](HANDOVER.md) for the current verification matrix.
+### Live Dashboard Screenshots (Captured via SSH Tunnel)
+
+![Live Mode Ingestion & Indexing Dashboard](docs/screenshots/dashboard-live-ingestion.png)
+
+![Live Measured A/B Comparison, Retrieval Analytics & Semantic Search](docs/screenshots/dashboard-ab-comparison.jpg)
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for DigitalOcean Ubuntu Droplet deployment and SSH-tunnel instructions, and [HANDOVER.md](HANDOVER.md) for the complete verification matrix.
 
 ## Architectural Decisions & Known Limitations
 
