@@ -49,7 +49,8 @@ public class ComparisonService {
         int invalid = allCitations.size() - valid;
         int topicsWithoutCitations = (int) report.topics().stream().filter(t -> t.sources().isEmpty()).count();
         int predictionsWithoutEvidence = (int) report.predictions().stream()
-                .filter(p -> p.supportingSources().isEmpty()).count();
+                .filter(p -> p.supportingSources().stream().noneMatch(ref -> isSupported(ref, allowedUrls)))
+                .count();
 
         return new ReportMetrics(
                 report.retrievedDocumentCount(),

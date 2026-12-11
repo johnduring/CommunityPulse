@@ -163,7 +163,8 @@
                 stopPolling();
             } else {
                 const run = ingRes.data;
-                dom.statIngestionStatus.textContent = `${run.status} (+${run.stored} new, ${run.duplicates} dup)`;
+                const failSuffix = run.failedFetches > 0 ? `, ${run.failedFetches} comment fetch failed` : "";
+                dom.statIngestionStatus.textContent = `${run.status} (+${run.stored} new, ${run.duplicates} dup${failSuffix})`;
                 dom.statIngestionTime.textContent = formatIso(run.finishedAt || run.startedAt);
                 if (run.status === "RUNNING") {
                     state.wasIngestionRunning = true;
@@ -175,6 +176,9 @@
                     stopPolling();
                     if (run.status === "FAILED" && run.error) {
                         showAlert(dom.pipelineFeedback, `Last ingestion failed: ${run.error}`);
+                    } else if (run.status === "PARTIAL") {
+                        showAlert(dom.pipelineFeedback,
+                                `Last ingestion completed partially: ${run.failedFetches} story comment fetch(es) failed.`);
                     } else if (state.wasIngestionRunning) {
                         showAlert(dom.pipelineFeedback, "");
                     }

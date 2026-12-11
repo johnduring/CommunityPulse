@@ -32,8 +32,9 @@ public class DemoReportProvider {
     }
 
     public ReportComparison sampleComparison(DateRange range, Instant generatedAt) {
-        Instant sampleTime1 = range.to().minus(Duration.ofDays(2));
-        Instant sampleTime2 = range.to().minus(Duration.ofDays(4));
+        Duration span = Duration.between(range.from(), range.to());
+        Instant sampleTime1 = range.to().minus(span.dividedBy(4));
+        Instant sampleTime2 = range.to().minus(span.multipliedBy(2).dividedBy(3));
 
         var src1 = new SourceReference("SAMPLE-1", "Sample HN Thread: Local LLM Quantization Benchmarks",
                 "https://news.ycombinator.com/item?id=90000001", sampleTime1);

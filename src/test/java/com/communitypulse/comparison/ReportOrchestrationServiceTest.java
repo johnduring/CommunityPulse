@@ -109,6 +109,16 @@ class ReportOrchestrationServiceTest {
     }
 
     @Test
+    void demoSampleTimestampsStayWithinShortReportingWindow() {
+        ReportComparison demo = service("").generate(3, true);
+        DateRange period = demo.reportingPeriod();
+
+        demo.rag().topics().stream()
+                .flatMap(t -> t.sources().stream())
+                .forEach(src -> assertThat(src.timestamp()).isBetween(period.from(), period.to()));
+    }
+
+    @Test
     void demoModeWorksEvenWhenLiveKeyIsConfigured() {
         ReportComparison demo = service("live-key").generate(7, true);
 

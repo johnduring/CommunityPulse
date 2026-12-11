@@ -110,7 +110,7 @@ public class IngestionService implements SmartInitializingSingleton {
         IngestionRun finished;
         try {
             try {
-                finished = run.succeeded(clock.instant(), ingest());
+                finished = run.completed(clock.instant(), ingest());
             } catch (HackerNewsException e) {
                 log.error("Ingestion run {} failed due to Hacker News API error", run.id(), e);
                 finished = run.failed(clock.instant(), "Hacker News API request failed");
@@ -130,30 +130,23 @@ public class IngestionService implements SmartInitializingSingleton {
     private IngestionCounts ingest() {
         Instant to = clock.instant();
         Instant from = to.minus(Duration.ofDays(properties.windowDays()));
-        List<Optional<CommunityDocument>> candidates = collectCandidates(from, to);
+        List<Optional<CommunityDocument>> candidates = new ArrayList<>();
+        int failedFetches = 0;
+        for (AlgoliaHit story : client.fetchStories(from, to)) {
+            candidates.add(mapper.toStory(story));
+            try {
+                client.fetchTopLevelComments(story.id())
+                        .forEach(comment -> candidates.add(mapper.toComment(comment, story.id())));
+            } catch (HackerNewsException e) {
+                failedFetches++;
+                log.warn("Skipping comments of story {}: {}", story.id(), e.getMessage());
+            }
+        }
         Map<Outcome, Long> outcomes = candidates.stream()
                 .collect(Collectors.groupingBy(this::store, () -> new EnumMap<>(Outcome.class), Collectors.counting()));
         return new IngestionCounts(candidates.size(),
-                count(outcomes, Outcome.STORED), count(outcomes, Outcome.DUPLICATE), count(outcomes, Outcome.SKIPPED));
-    }
-
-    private List<Optional<CommunityDocument>> collectCandidates(Instant from, Instant to) {
-        List<Optional<CommunityDocument>> candidates = new ArrayList<>();
-        for (AlgoliaHit story : client.fetchStories(from, to)) {
-            candidates.add(mapper.toStory(story));
-            fetchComments(story).forEach(comment -> candidates.add(mapper.toComment(comment, story.id())));
-        }
-        return candidates;
-    }
-
-    /** A single story's comments failing must not abort the whole run. */
-    private List<AlgoliaHit> fetchComments(AlgoliaHit story) {
-        try {
-            return client.fetchTopLevelComments(story.id());
-        } catch (HackerNewsException e) {
-            log.warn("Skipping comments of story {}: {}", story.id(), e.getMessage());
-            return List.of();
-        }
+                count(outcomes, Outcome.STORED), count(outcomes, Outcome.DUPLICATE), count(outcomes, Outcome.SKIPPED),
+                failedFetches);
     }
 
     private Outcome store(Optional<CommunityDocument> candidate) {

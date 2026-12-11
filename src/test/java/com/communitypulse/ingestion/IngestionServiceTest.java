@@ -78,7 +78,7 @@ class IngestionServiceTest {
     }
 
     @Test
-    void commentFailureDoesNotAbortTheRun() {
+    void commentFailureMarksRunPartialAndTracksFailedFetches() {
         when(client.fetchStories(any(), any())).thenReturn(List.of(story(1), story(2)));
         when(client.fetchTopLevelComments(1)).thenThrow(new HackerNewsException("boom", null));
         when(client.fetchTopLevelComments(2)).thenReturn(List.of());
@@ -86,7 +86,8 @@ class IngestionServiceTest {
 
         IngestionRun run = service.runNow();
 
-        assertThat(run.status()).isEqualTo(IngestionRun.Status.SUCCEEDED);
+        assertThat(run.status()).isEqualTo(IngestionRun.Status.PARTIAL);
+        assertThat(run.failedFetches()).isEqualTo(1);
         assertThat(run.stored()).isEqualTo(2);
     }
 

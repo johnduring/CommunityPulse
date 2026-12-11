@@ -11,6 +11,7 @@ public record IngestionRun(
         int stored,
         int duplicates,
         int skipped,
+        int failedFetches,
         String error) {
 
     private static final int MAX_ERROR_LENGTH = 500;
@@ -18,20 +19,23 @@ public record IngestionRun(
     public enum Status {
         RUNNING,
         SUCCEEDED,
+        PARTIAL,
         FAILED
     }
 
     public static IngestionRun started(Long id, Instant startedAt) {
-        return new IngestionRun(id, Status.RUNNING, startedAt, null, 0, 0, 0, 0, null);
+        return new IngestionRun(id, Status.RUNNING, startedAt, null, 0, 0, 0, 0, 0, null);
     }
 
-    public IngestionRun succeeded(Instant finishedAt, IngestionCounts counts) {
-        return new IngestionRun(id, Status.SUCCEEDED, startedAt, finishedAt,
-                counts.fetched(), counts.stored(), counts.duplicates(), counts.skipped(), null);
+    public IngestionRun completed(Instant finishedAt, IngestionCounts counts) {
+        Status finalStatus = counts.failedFetches() > 0 ? Status.PARTIAL : Status.SUCCEEDED;
+        return new IngestionRun(id, finalStatus, startedAt, finishedAt,
+                counts.fetched(), counts.stored(), counts.duplicates(), counts.skipped(), counts.failedFetches(), null);
     }
 
     public IngestionRun failed(Instant finishedAt, String message) {
         String error = message == null ? "Unknown error" : message.substring(0, Math.min(message.length(), MAX_ERROR_LENGTH));
-        return new IngestionRun(id, Status.FAILED, startedAt, finishedAt, fetched, stored, duplicates, skipped, error);
+        return new IngestionRun(id, Status.FAILED, startedAt, finishedAt,
+                fetched, stored, duplicates, skipped, failedFetches, error);
     }
 }

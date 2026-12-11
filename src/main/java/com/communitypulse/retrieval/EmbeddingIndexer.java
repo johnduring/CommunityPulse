@@ -37,8 +37,9 @@ import org.springframework.web.client.RestClientResponseException;
 public class EmbeddingIndexer {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddingIndexer.class);
-    /** Matches status prefixes formatted by Spring AI's RetryUtils ("%s - %s") even when the JSON body is multiline. */
-    private static final Pattern PROVIDER_WIDE_4XX = Pattern.compile("^(401|403|429)\\b");
+    /** Matches Spring AI's "HTTP 401 - ..." and "401 - ..." prefixes even when the JSON body is multiline. */
+    private static final Pattern PROVIDER_WIDE_4XX =
+            Pattern.compile("^(?:HTTP\\s+)?(401|403|429)\\b", Pattern.CASE_INSENSITIVE);
 
     private final ReentrantLock lock = new ReentrantLock();
     private final VectorStore vectorStore;

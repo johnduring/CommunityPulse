@@ -31,29 +31,30 @@ class ComparisonServiceTest {
         var baseline = report(ReportMode.BASELINE,
                 List.of(new DiscussionTopic("T1", "S1", List.of(truncatedOrHallucinatedRef)),
                         new DiscussionTopic("T2", "S2", List.of())),
-                List.of(new WeeklyPrediction("P1", "R1", List.of())),
+                List.of(new WeeklyPrediction("P1", "R1", List.of(truncatedOrHallucinatedRef))),
                 0, 0, 200L, 210L, 100, 50, false);
 
         var rag = report(ReportMode.RAG,
                 List.of(new DiscussionTopic("T1", "S1", List.of(validRef, truncatedOrHallucinatedRef))),
-                List.of(new WeeklyPrediction("P1", "R1", List.of(validRef))),
+                List.of(new WeeklyPrediction("P1", "R1", List.of(validRef)),
+                        new WeeklyPrediction("P2", "R2", List.of(truncatedOrHallucinatedRef))),
                 2, 1, 350L, 480L, 500, 120, false);
 
         ComparisonSummary summary = service.compare(baseline, rag, supplied);
 
-        assertThat(summary.baseline().totalCitations()).isEqualTo(1);
+        assertThat(summary.baseline().totalCitations()).isEqualTo(2);
         assertThat(summary.baseline().validSourceReferences()).isZero();
-        assertThat(summary.baseline().invalidOrUnsupportedReferences()).isEqualTo(1);
+        assertThat(summary.baseline().invalidOrUnsupportedReferences()).isEqualTo(2);
         assertThat(summary.baseline().topicsWithoutCitations()).isEqualTo(1);
         assertThat(summary.baseline().predictionsWithoutEvidence()).isEqualTo(1);
 
         assertThat(summary.rag().retrievedDocumentCount()).isEqualTo(2);
         assertThat(summary.rag().suppliedDocumentCount()).isEqualTo(1);
-        assertThat(summary.rag().totalCitations()).isEqualTo(3);
+        assertThat(summary.rag().totalCitations()).isEqualTo(4);
         assertThat(summary.rag().validSourceReferences()).isEqualTo(2);
-        assertThat(summary.rag().invalidOrUnsupportedReferences()).isEqualTo(1);
+        assertThat(summary.rag().invalidOrUnsupportedReferences()).isEqualTo(2);
         assertThat(summary.rag().topicsWithoutCitations()).isZero();
-        assertThat(summary.rag().predictionsWithoutEvidence()).isZero();
+        assertThat(summary.rag().predictionsWithoutEvidence()).isEqualTo(1);
         assertThat(summary.verifiedSourceUrls()).containsExactly("https://news.ycombinator.com/item?id=1");
         assertThat(summary.evaluationCriteria()).contains("does not verify factual accuracy");
         assertThat(summary.observations())

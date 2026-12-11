@@ -30,7 +30,8 @@ public class IngestionRunRepository {
         jdbc.sql("""
                         UPDATE ingestion_run
                            SET status = :status, finished_at = :finishedAt, fetched = :fetched,
-                               stored = :stored, duplicates = :duplicates, skipped = :skipped, error = :error
+                               stored = :stored, duplicates = :duplicates, skipped = :skipped,
+                               failed_fetches = :failedFetches, error = :error
                          WHERE id = :id
                         """)
                 .param("status", run.status().name())
@@ -39,6 +40,7 @@ public class IngestionRunRepository {
                 .param("stored", run.stored())
                 .param("duplicates", run.duplicates())
                 .param("skipped", run.skipped())
+                .param("failedFetches", run.failedFetches())
                 .param("error", run.error())
                 .param("id", run.id())
                 .update();
@@ -72,6 +74,7 @@ public class IngestionRunRepository {
                 rs.getInt("stored"),
                 rs.getInt("duplicates"),
                 rs.getInt("skipped"),
+                rs.getInt("failed_fetches"),
                 rs.getString("error"));
     }
 }

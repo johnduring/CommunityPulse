@@ -129,9 +129,11 @@ class EmbeddingIndexerTest {
 
         for (RuntimeException error : List.of(
                 new org.springframework.web.client.ResourceAccessException("timeout"),
-                new org.springframework.ai.retry.TransientAiException("503 - Service Unavailable"),
-                new org.springframework.ai.retry.NonTransientAiException("401 - {\n  \"error\": {\n    \"message\": \"Invalid API key\"\n  }\n}"),
-                new org.springframework.ai.retry.NonTransientAiException("429 - {\n  \"error\": {\n    \"message\": \"Rate limit reached\"\n  }\n}"))) {
+                new org.springframework.ai.retry.TransientAiException("HTTP 503 - Service Unavailable"),
+                new org.springframework.ai.retry.NonTransientAiException("HTTP 401 - {\n  \"error\": {\n    \"message\": \"Invalid API key\"\n  }\n}"),
+                new org.springframework.ai.retry.NonTransientAiException("HTTP 403 - {\n  \"error\": {\n    \"message\": \"Forbidden\"\n  }\n}"),
+                new org.springframework.ai.retry.NonTransientAiException("HTTP 429 - {\n  \"error\": {\n    \"message\": \"Rate limit reached\"\n  }\n}"),
+                new org.springframework.ai.retry.NonTransientAiException("401 - Invalid API key"))) {
             org.mockito.Mockito.reset(store);
             doThrow(error).when(store).add(anyList());
 
@@ -149,7 +151,7 @@ class EmbeddingIndexerTest {
         var good = doc(1);
         var poison = doc(2);
         when(documents.findIndexable(5, 100)).thenReturn(List.of(good, poison));
-        lenient().doThrow(new org.springframework.ai.retry.NonTransientAiException("400 - invalid input")).when(store).add(
+        lenient().doThrow(new org.springframework.ai.retry.NonTransientAiException("HTTP 400 - invalid input")).when(store).add(
                 org.mockito.ArgumentMatchers.<List<Document>>argThat(
                         l -> l != null && l.stream().anyMatch(d -> d.getId().equals(poison.id().toString()))));
 
@@ -158,7 +160,7 @@ class EmbeddingIndexerTest {
         assertThat(result.indexed()).isEqualTo(1);
         assertThat(result.failed()).isEqualTo(1);
         verify(documents).markIndexed(List.of(good.id()), NOW);
-        verify(documents).markFailed(poison.id(), "400 - invalid input");
+        verify(documents).markFailed(poison.id(), "HTTP 400 - invalid input");
     }
 
     @Test

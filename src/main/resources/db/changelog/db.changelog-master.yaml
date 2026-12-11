@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/002-vector-store.sql
   - include:
       file: db/changelog/003-report-comparison.sql
+  - include:
+      file: db/changelog/004-ingestion-partial.sql
