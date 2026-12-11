@@ -12,10 +12,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.retry.NonTransientAiException;
+import org.springframework.ai.retry.TransientAiException;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.event.EventListener;
@@ -34,6 +37,8 @@ import org.springframework.web.client.RestClientResponseException;
 public class EmbeddingIndexer {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddingIndexer.class);
+    /** Matches status prefixes formatted by Spring AI's RetryUtils ("%s - %s") for provider-wide 4xx errors. */
+    private static final Pattern PROVIDER_WIDE_4XX = Pattern.compile("^(401|403|429)\\b.*");
 
     private final ReentrantLock lock = new ReentrantLock();
     private final VectorStore vectorStore;
@@ -109,8 +114,8 @@ public class EmbeddingIndexer {
                     .toList());
         } catch (RuntimeException e) {
             if (isProviderWideError(e)) {
-                log.warn("Provider-wide embedding error; aborting batch without individual retries: {}", e.getMessage());
-                batch.forEach(doc -> documents.markFailed(doc.id(), "AI provider error"));
+                log.warn("Provider-wide embedding error; aborting pass without consuming document retries: {}",
+                        e.getMessage());
                 return 0;
             }
             log.warn("Batch embedding failed, retrying documents individually: {}", e.getMessage());
@@ -121,10 +126,14 @@ public class EmbeddingIndexer {
         return batch.size();
     }
 
-    private static boolean isProviderWideError(Throwable error) {
+    static boolean isProviderWideError(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
-            if (t instanceof ResourceAccessException) {
+            if (t instanceof ResourceAccessException || t instanceof TransientAiException) {
                 return true;
+            }
+            if (t instanceof NonTransientAiException) {
+                String msg = t.getMessage();
+                return msg != null && PROVIDER_WIDE_4XX.matcher(msg.strip()).matches();
             }
             if (t instanceof RestClientResponseException response) {
                 HttpStatusCode status = response.getStatusCode();
@@ -145,8 +154,13 @@ public class EmbeddingIndexer {
             documents.markIndexed(List.of(doc.id()), clock.instant());
             return true;
         } catch (RuntimeException e) {
-            log.warn("Embedding failed for document {}: {}", doc.id(), e.getMessage());
-            documents.markFailed(doc.id(), e.getMessage());
+            if (isProviderWideError(e)) {
+                log.warn("Provider-wide error while indexing document {}; preserving retry attempts: {}",
+                        doc.id(), e.getMessage());
+            } else {
+                log.warn("Embedding failed for document {}: {}", doc.id(), e.getMessage());
+                documents.markFailed(doc.id(), e.getMessage());
+            }
             return false;
         }
     }

@@ -123,18 +123,42 @@ class EmbeddingIndexerTest {
     }
 
     @Test
-    void shortCircuitsProviderWideErrorsWithoutIndividualRetries() {
+    void shortCircuitsProviderWideSpringAiAndTransportErrorsWithoutConsumingRetries() {
         var docs = List.of(doc(1), doc(2));
         when(documents.findIndexable(5, 100)).thenReturn(docs);
-        doThrow(new org.springframework.web.client.ResourceAccessException("timeout")).when(store).add(anyList());
+
+        for (RuntimeException error : List.of(
+                new org.springframework.web.client.ResourceAccessException("timeout"),
+                new org.springframework.ai.retry.TransientAiException("503 - Service Unavailable"),
+                new org.springframework.ai.retry.NonTransientAiException("401 - Invalid API key"),
+                new org.springframework.ai.retry.NonTransientAiException("429 - Rate limit reached"))) {
+            org.mockito.Mockito.reset(store);
+            doThrow(error).when(store).add(anyList());
+
+            IndexingResult result = indexer("key").indexPending();
+
+            assertThat(result.indexed()).isZero();
+            assertThat(result.failed()).isEqualTo(2);
+            verify(store, org.mockito.Mockito.times(1)).add(anyList());
+        }
+        verify(documents, never()).markFailed(any(), any());
+    }
+
+    @Test
+    void nonTransientBadRequestFallsBackToIsolatePoisonDocument() {
+        var good = doc(1);
+        var poison = doc(2);
+        when(documents.findIndexable(5, 100)).thenReturn(List.of(good, poison));
+        lenient().doThrow(new org.springframework.ai.retry.NonTransientAiException("400 - invalid input")).when(store).add(
+                org.mockito.ArgumentMatchers.<List<Document>>argThat(
+                        l -> l != null && l.stream().anyMatch(d -> d.getId().equals(poison.id().toString()))));
 
         IndexingResult result = indexer("key").indexPending();
 
-        assertThat(result.indexed()).isZero();
-        assertThat(result.failed()).isEqualTo(2);
-        verify(store, org.mockito.Mockito.times(1)).add(anyList());
-        verify(documents).markFailed(docs.get(0).id(), "AI provider error");
-        verify(documents).markFailed(docs.get(1).id(), "AI provider error");
+        assertThat(result.indexed()).isEqualTo(1);
+        assertThat(result.failed()).isEqualTo(1);
+        verify(documents).markIndexed(List.of(good.id()), NOW);
+        verify(documents).markFailed(poison.id(), "400 - invalid input");
     }
 
     @Test
