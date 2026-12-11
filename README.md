@@ -131,7 +131,7 @@ JaCoCo generates an HTML and CSV coverage report at `target/site/jacoco/` on eve
 
 ### Actual Recorded Results (Unit & Web-Slice Suite)
 
-- **Maven unit/MVC tests executed (`mvn -B -o -ntp test` on commit `cc5e111`):** **94 total, 89 passed, 0 failures, 0 errors, 5 skipped** (Docker unavailable in the build environment).
+- **Maven unit/MVC tests executed (`mvn -B -o -ntp test` on commit `8e72e50`):** **97 total, 92 passed, 0 failures, 0 errors, 5 skipped** (Docker unavailable in the build environment).
 - **Clean-checkout verification:** Fresh `git clone` compiled all 58 main classes and 19 test classes, passed all 89 non-Docker tests, and packaged the executable Spring Boot fat JAR cleanly.
 - **JaCoCo instruction coverage (`target/site/jacoco/jacoco.csv`):**
   - **Overall bundle (65 classes):** **83.6%** (`4,141 / 4,954` instructions; 521 of 813 missed instructions are in the 3 Docker-skipped PostgreSQL repositories).
@@ -145,7 +145,7 @@ Docker, PostgreSQL 16 + `pgvector`, and `OPENAI_API_KEY` were not available in t
 - Live Algolia HN ingestion, live OpenAI embeddings and A/B report generation (real token/latency measurements and real A/B comparison artifact).
 - Live browser visual verification and real screenshots.
 
-See [HANDOVER.md](HANDOVER.md) for the exact step-by-step validation commands.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for DigitalOcean Ubuntu Droplet deployment and SSH-tunnel validation instructions, and [HANDOVER.md](HANDOVER.md) for the current verification matrix.
 
 ## Architectural Decisions & Known Limitations
 

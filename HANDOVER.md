@@ -7,7 +7,7 @@
 | Category | Status | Evidence |
 |---|---|---|
 | Implementation (Phases 1–6) | **Completed** | Modular monolith (`58` main classes, `19` test classes, static HTML/CSS/JS dashboard, 3 Liquibase migrations, Docker Compose) |
-| Unit & Web-Slice Tests | **Verified** | `mvn -B -o -ntp test`: **94 total, 89 passed, 0 failures, 0 errors, 5 skipped** |
+| Unit & Web-Slice Tests | **Verified** | `mvn -B -o -ntp test`: **97 total, 92 passed, 0 failures, 0 errors, 5 skipped** |
 | JaCoCo Code Coverage | **Verified** | **83.6%** overall (`4,141 / 4,954` instr); **94.0%–96.7%** across core business logic packages |
 | Clean-Checkout Build & Fat JAR | **Verified** | Fresh `git clone` compiled, passed 89 tests, and packaged `communitypulse-0.1.0-SNAPSHOT.jar` |
 | Git & Secret Hygiene | **Verified** | Clean `git status`, `.env`/`.tools/`/`target/` excluded, full `git log --all -p` secret scan clean |
@@ -16,9 +16,11 @@
 | Live Algolia & OpenAI Validation | **Pending** | `OPENAI_API_KEY_SET=False`; real ingestion, embeddings, token/latency metrics, and real A/B report not yet executed |
 | Live Browser Verification & Screenshots | **Pending** | Static assets verified via `MockMvc` (`FrontendAssetsTest`); live browser visual check not yet run |
 
-## Exact Commands to Complete Final Validation on Your Machine
+## Exact Commands to Complete Final Validation
 
-Run these commands on a machine with **Docker Desktop**, **JDK 21**, **Maven 3.9+**, and a valid **`OPENAI_API_KEY`**:
+For full Ubuntu DigitalOcean Droplet setup, private GitHub deploy-key cloning, UFW hardening, and SSH-tunnel access (`127.0.0.1:8080`), see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+
+Summary checklist on the Droplet (with Docker Engine, JDK 21, Maven, and `OPENAI_API_KEY`):
 
 ### 1. Run Full Test Suite Including All 5 Testcontainers Integration Tests
 ```bash
@@ -26,7 +28,7 @@ git clone <path-or-url-to-CommunityPulse> communitypulse-validate
 cd communitypulse-validate
 mvn clean test
 ```
-Verify: **94 tests run, 94 passed, 0 skipped, 0 failures** and inspect `target/site/jacoco/index.html`.
+Verify: **97 tests run, 97 passed, 0 skipped, 0 failures** and inspect `target/site/jacoco/index.html`.
 
 ### 2. Clean-Checkout Docker Compose Startup
 ```bash
