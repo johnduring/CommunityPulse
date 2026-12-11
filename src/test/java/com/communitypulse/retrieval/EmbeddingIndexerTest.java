@@ -130,8 +130,8 @@ class EmbeddingIndexerTest {
         for (RuntimeException error : List.of(
                 new org.springframework.web.client.ResourceAccessException("timeout"),
                 new org.springframework.ai.retry.TransientAiException("503 - Service Unavailable"),
-                new org.springframework.ai.retry.NonTransientAiException("401 - Invalid API key"),
-                new org.springframework.ai.retry.NonTransientAiException("429 - Rate limit reached"))) {
+                new org.springframework.ai.retry.NonTransientAiException("401 - {\n  \"error\": {\n    \"message\": \"Invalid API key\"\n  }\n}"),
+                new org.springframework.ai.retry.NonTransientAiException("429 - {\n  \"error\": {\n    \"message\": \"Rate limit reached\"\n  }\n}"))) {
             org.mockito.Mockito.reset(store);
             doThrow(error).when(store).add(anyList());
 

@@ -24,9 +24,9 @@ services:
       DB_URL: jdbc:postgresql://db:5432/communitypulse
       DB_USERNAME: ${DB_USERNAME:-communitypulse}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-configured}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   pgdata:
